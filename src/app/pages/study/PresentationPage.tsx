@@ -1,18 +1,104 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { BrainCanvas } from "../../components/BrainCanvas";
-import { PESQUISADORA, STATUS_CEP, STATUS_CEP_CURTO, TEMPO_ESTIMADO, TITULO_PESQUISA } from "../../config/study";
+import { PESQUISADORA, STATUS_CEP, STATUS_CEP_CURTO, TEMPO_ESTIMADO } from "../../config/study";
 import { studyApi } from "../../utils/api";
-import { STORAGE_KEYS, storage } from "../../utils/storage";
+import {
+  clearStudyData,
+  getNextPendingRoute,
+  getParticipantId,
+  STORAGE_KEYS,
+  storage,
+} from "../../utils/storage";
 import { ThemeToggleButton } from "../../utils/theme";
 
 const WORKFLOW_TILES = [
-  { n: "1", title: "Consentimento e código", time: "2 min", desc: "Leitura do TCLE e criação do código pessoal anônimo." },
-  { n: "2", title: "Perfil sociodemográfico", time: "3 min", desc: "Idade, escolaridade, uso de internet e contexto de saúde." },
-  { n: "3", title: "Escala CSS-33", time: "5 min", desc: "Como você busca e reage a informações de saúde online." },
-  { n: "4", title: "Escala GAD-7", time: "2 min", desc: "Frequência de sinais de ansiedade nas últimas duas semanas." },
-  { n: "5", title: "Escala GSE", time: "2 min", desc: "Percepção de confiança para lidar com problemas do cotidiano." },
-  { n: "6", title: "Iowa Gambling Task", time: "10 min", desc: "Jogo com 4 baralhos e 100 escolhas com dinheiro fictício." },
+  {
+    num: "1",
+    name: "TCLE e seu código",
+    meta: "18+ · código anônimo",
+    icon: (
+      <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+        <ellipse cx="50" cy="44" rx="38" ry="30" fill="var(--cs-mark)" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M32 14h26l12 12v40a4 4 0 0 1-4 4H32a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M58 14v12h12M36 34h22M36 42h26M36 50h16" />
+        <circle cx="66" cy="60" r="11" fill="var(--cs-link)" />
+        <path d="M61 60l4 4 7-8" stroke="var(--cs-sheet)" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    num: "2",
+    name: "Dados Sociodemográficos",
+    meta: "perfil do grupo",
+    icon: (
+      <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+        <ellipse cx="48" cy="44" rx="38" ry="30" fill="var(--cs-mark)" />
+        <circle stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" cx="34" cy="32" r="9" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M18 62c2-10 8-15 16-15s14 5 16 15" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M58 28h22M58 40h18M58 52h22" />
+      </svg>
+    ),
+  },
+  {
+    num: "3",
+    name: "CSS-33",
+    meta: "33 perguntas",
+    icon: (
+      <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+        <ellipse cx="48" cy="42" rx="38" ry="30" fill="var(--cs-mark)" />
+        <rect stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" x="24" y="10" width="32" height="60" rx="6" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M32 24h16M32 32h12" />
+        <circle cx="60" cy="48" r="11" fill="var(--cs-sheet)" stroke="var(--cs-link)" strokeWidth="3.2" />
+        <path d="M68 56l9 9" stroke="var(--cs-link)" strokeWidth="3.6" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    num: "4",
+    name: "GAD-7",
+    meta: "7 perguntas",
+    icon: (
+      <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+        <ellipse cx="48" cy="42" rx="38" ry="30" fill="var(--cs-mark)" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M12 44c8 0 8-16 16-16s8 30 16 30 8-22 16-22 8 12 16 12 6-4 8-4" />
+        <circle cx="44" cy="58" r="4.5" fill="var(--cs-link)" />
+      </svg>
+    ),
+  },
+  {
+    num: "5",
+    name: "GSE",
+    meta: "10 perguntas",
+    icon: (
+      <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+        <ellipse cx="48" cy="44" rx="38" ry="30" fill="var(--cs-mark)" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M10 68l24-34 12 16 10-12 30 30z" />
+        <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M56 38V16" />
+        <path d="M56 16h16l-4 5 4 5H56z" fill="var(--cs-link)" />
+      </svg>
+    ),
+  },
+  {
+    num: "6",
+    name: "Jogo das cartas (IGT)",
+    meta: "escolha do baralho + 100 jogadas",
+    icon: (
+      <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+        <ellipse cx="48" cy="44" rx="40" ry="30" fill="var(--cs-mark)" />
+        <rect x="9" y="28" width="18" height="28" rx="3" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2" />
+        <text x="18" y="46" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">1</text>
+        <rect x="29" y="28" width="18" height="28" rx="3" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2" />
+        <text x="38" y="46" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">2</text>
+        <g transform="rotate(-6 58 44)">
+          <rect x="49" y="22" width="18" height="28" rx="3" fill="var(--cs-link)" stroke="currentColor" strokeWidth="2" />
+          <text x="58" y="40" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--cs-sheet)">3</text>
+        </g>
+        <rect x="69" y="28" width="18" height="28" rx="3" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2" />
+        <text x="78" y="46" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">4</text>
+      </svg>
+    ),
+  },
 ];
 
 const DEMO_LIKERT = [
@@ -27,18 +113,23 @@ export default function PresentationPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [sampleVal, setSampleVal] = useState<number | null>(null);
+  const [sampleVal, setSampleVal] = useState<number>(2);
+  const [existingSessionPrompt, setExistingSessionPrompt] = useState<{
+    nextRoute: string;
+    code: string;
+  } | null>(null);
 
-  const handleStart = async () => {
+  const startBrandNewSession = async () => {
     setLoading(true);
     setError("");
+    setExistingSessionPrompt(null);
     try {
+      clearStudyData(true);
       const res = await studyApi.init();
       storage.set(STORAGE_KEYS.PARTICIPANT_ID, res.participantId);
       storage.set(STORAGE_KEYS.IGT_GROUP, res.igtGroup);
       storage.set(STORAGE_KEYS.SESSION_START, res.sessionStart);
       storage.set(STORAGE_KEYS.COMPLETED_STEPS, []);
-      storage.remove(STORAGE_KEYS.PENDING_SYNC);
       navigate("/tcle");
     } catch {
       setError("Não foi possível iniciar uma sessão agora. Verifique sua conexão e tente novamente.");
@@ -47,99 +138,75 @@ export default function PresentationPage() {
     }
   };
 
+  const handleStart = async () => {
+    const existingId = getParticipantId();
+    const pendingRoute = existingId ? getNextPendingRoute() : null;
+    if (existingId && pendingRoute) {
+      const code = storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) || "";
+      setExistingSessionPrompt({ nextRoute: pendingRoute, code });
+      return;
+    }
+    await startBrandNewSession();
+  };
+
   return (
     <div className="study-root">
-      <section className="hero-section">
+      <section className="ibro-hero" id="topo">
         <div className="hero-diagonal" />
 
-        <nav
-          style={{
-            position: "relative",
-            zIndex: 5,
-            maxWidth: "1080px",
-            margin: "0 auto 2rem",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.75rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-            <img
-              src="/assets/favicon-cybercondria.svg"
-              alt=""
-              width={32}
-              height={32}
-              style={{ borderRadius: "10px" }}
-            />
-            <div>
-              <div style={{ fontSize: "0.72rem", opacity: 0.72, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-                FFCLRP-USP · Psicobiologia
-              </div>
-              <div style={{ fontSize: "0.9rem", fontWeight: 700 }}>Pesquisa de Mestrado</div>
-            </div>
-          </div>
+        <div className="ibro-hero-top-actions">
+          <Link
+            to="/login"
+            style={{
+              fontSize: "0.84rem",
+              fontWeight: 600,
+              color: "#bae6fd",
+              textDecoration: "underline",
+              textUnderlineOffset: "3px",
+            }}
+          >
+            Já tenho código · Retomar
+          </Link>
+          <ThemeToggleButton compact />
+        </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-            <Link
-              to="/login"
-              style={{
-                color: "#e2e8f0",
-                textDecoration: "none",
-                fontSize: "0.82rem",
-                fontWeight: 600,
-                padding: "0.42rem 0.85rem",
-                borderRadius: "999px",
-                border: "1px solid rgba(255,255,255,0.22)",
-                background: "rgba(255,255,255,0.06)",
-              }}
-            >
-              Já tenho código · Retomar
-            </Link>
-            <ThemeToggleButton />
-          </div>
-        </nav>
-
-        <div className="hero-inner">
+        <div className="ibro-hero-grid">
           <div>
             <span
               style={{
                 display: "inline-block",
-                fontSize: "0.75rem",
+                fontSize: "0.74rem",
                 fontWeight: 700,
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
-                padding: "0.32rem 0.75rem",
+                padding: "0.3rem 0.75rem",
                 borderRadius: "999px",
                 background: "rgba(56, 189, 248, 0.16)",
-                border: "1px solid rgba(56, 189, 248, 0.35)",
+                border: "1px solid rgba(56, 189, 248, 0.38)",
                 color: "#bae6fd",
-                marginBottom: "1rem",
+                marginBottom: "0.9rem",
               }}
             >
               {STATUS_CEP_CURTO}
             </span>
 
-            <h1 style={{ fontSize: "clamp(1.9rem, 4.2vw, 3.05rem)", fontWeight: 700, lineHeight: 1.12, margin: "0 0 1rem" }}>
-              Quando buscar sintomas online afeta suas decisões?
-            </h1>
-
-            <p style={{ fontSize: "1rem", lineHeight: 1.6, color: "#cbd5e1", margin: "0 0 1.4rem", maxWidth: "560px" }}>
-              {TITULO_PESQUISA}. Participe de forma totalmente anônima respondendo a questionários curtos e a um jogo rápido de cartas.
+            <h1 className="hero-title">Quando buscar sintomas online afeta suas decisões?</h1>
+            <p className="hero-lead-dark">
+              Pessoas de 18 a 25 anos (e adultos 26+ em coorte separada) · {TEMPO_ESTIMADO}. Participe de forma anônima respondendo a questionários curtos e a um jogo rápido de cartas.
             </p>
 
             {error && (
               <div
                 role="alert"
                 style={{
-                  marginBottom: "1rem",
+                  marginBottom: "0.85rem",
                   padding: "0.75rem 1rem",
                   borderRadius: "12px",
+                  border: "1px solid rgba(248, 113, 113, 0.55)",
                   background: "rgba(220, 38, 38, 0.18)",
-                  border: "1px solid rgba(248, 113, 113, 0.45)",
                   color: "#fee2e2",
                   fontSize: "0.86rem",
+                  fontWeight: 600,
                 }}
               >
                 {error}
@@ -152,195 +219,294 @@ export default function PresentationPage() {
                 onClick={handleStart}
                 disabled={loading}
                 className="btn-primary"
-                style={{ padding: "0.95rem 1.7rem", fontSize: "1rem" }}
               >
-                {loading ? "Preparando sua sessão..." : "Iniciar participação →"}
+                {loading ? "Preparando sua sessão..." : "Participar da pesquisa →"}
               </button>
-
-              <Link
-                to="/login"
+              <a
+                href="#como-funciona"
                 style={{
-                  color: "#cbd5e1",
-                  fontSize: "0.86rem",
+                  color: "#e2e8f0",
+                  fontSize: "0.88rem",
                   fontWeight: 600,
                   textDecoration: "underline",
                   textUnderlineOffset: "4px",
                 }}
               >
-                Retomar com meu código
-              </Link>
+                Ver as etapas
+              </a>
             </div>
+
+            {existingSessionPrompt && (
+              <div
+                role="dialog"
+                aria-label="Participação em andamento neste aparelho"
+                style={{
+                  marginTop: "1rem",
+                  padding: "1rem",
+                  borderRadius: "16px",
+                  border: "1.5px solid #38bdf8",
+                  background: "rgba(15, 28, 48, 0.92)",
+                  color: "#f8fafc",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.7rem",
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: "0.92rem" }}>
+                  Participação anterior em andamento neste aparelho
+                  {existingSessionPrompt.code ? ` (${existingSessionPrompt.code})` : ""}
+                </div>
+                <p style={{ margin: 0, fontSize: "0.84rem", color: "#cbd5e1", lineHeight: 1.5 }}>
+                  Se duas pessoas estiverem respondendo no mesmo celular ou computador, escolha começar do zero para não misturar as respostas.
+                </p>
+                <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(existingSessionPrompt.nextRoute)}
+                    className="btn-primary is-ready"
+                    style={{ fontSize: "0.84rem", padding: "0.65rem 1.05rem" }}
+                  >
+                    Sou a mesma pessoa · Continuar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={startBrandNewSession}
+                    disabled={loading}
+                    style={{
+                      fontSize: "0.84rem",
+                      padding: "0.65rem 1.05rem",
+                      borderRadius: "999px",
+                      border: "1px solid rgba(255,255,255,0.28)",
+                      background: "transparent",
+                      color: "#f8fafc",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Outra pessoa · Começar do zero
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <BrainCanvas />
         </div>
       </section>
 
-      <section className="cards-section" aria-label="Informações principais do estudo">
-        <div className="hero-cards-grid">
-          <div className="summary-tile">
-            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase" }}>
-              Duração média
+      <section className="overlap-wrap" aria-label="Resumo inicial">
+        <div className="trio-card">
+          <div className="trio-item">
+            <div className="trio-illus">
+              <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+                <ellipse cx="48" cy="44" rx="38" ry="30" fill="var(--cs-mark)" />
+                <circle stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" cx="34" cy="32" r="9" />
+                <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M18 62c2-10 8-15 16-15s14 5 16 15" />
+                <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M58 28h22M58 40h18M58 52h22" />
+              </svg>
             </div>
-            <div style={{ fontSize: "1.2rem", fontWeight: 700, marginTop: "0.25rem" }}>{TEMPO_ESTIMADO}</div>
-            <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.35rem 0 0", lineHeight: 1.5 }}>
-              Sessão única 100% online. Se precisar pausar, seu código pessoal permite retomar do ponto em que parou.
+            <h2 className="trio-title">Quem pode participar</h2>
+            <p className="trio-text">
+              Pessoas de 18 a 25 anos que leem português. Veja os{" "}
+              <a className="inline-link" href="#antes">
+                critérios
+              </a>
+              .
             </p>
           </div>
 
-          <div className="summary-tile">
-            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase" }}>
-              Privacidade e LGPD
+          <div className="trio-item">
+            <div className="trio-illus">
+              <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+                <ellipse cx="48" cy="42" rx="38" ry="30" fill="var(--cs-mark)" />
+                <rect stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" x="24" y="10" width="32" height="60" rx="6" />
+                <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M32 24h16M32 32h12" />
+                <circle cx="60" cy="48" r="11" fill="var(--cs-sheet)" stroke="var(--cs-link)" strokeWidth="3.2" />
+                <path d="M68 56l9 9" stroke="var(--cs-link)" strokeWidth="3.6" strokeLinecap="round" />
+              </svg>
             </div>
-            <div style={{ fontSize: "1.2rem", fontWeight: 700, marginTop: "0.25rem" }}>Sem nome ou CPF</div>
-            <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.35rem 0 0", lineHeight: 1.5 }}>
-              Apenas um código gerado por você e salvo como resumo criptográfico (hash SHA-256).
+            <h2 className="trio-title">O que você vai fazer</h2>
+            <p className="trio-text">
+              Responder questionários e um jogo de cartas, no celular ou no computador. Veja{" "}
+              <a className="inline-link" href="#como-funciona">
+                as etapas
+              </a>
+              .
             </p>
           </div>
 
-          <div className="summary-tile">
-            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase" }}>
-              Ética em pesquisa
+          <div className="trio-item">
+            <div className="trio-illus">
+              <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
+                <ellipse cx="50" cy="44" rx="38" ry="30" fill="var(--cs-mark)" />
+                <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M32 14h26l12 12v40a4 4 0 0 1-4 4H32a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" />
+                <path stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" d="M58 14v12h12M36 34h22M36 42h26M36 50h16" />
+                <circle cx="66" cy="60" r="11" fill="var(--cs-link)" />
+                <path d="M61 60l4 4 7-8" stroke="var(--cs-sheet)" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </div>
-            <div style={{ fontSize: "1.2rem", fontWeight: 700, marginTop: "0.25rem" }}>Aprovado na USP</div>
-            <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.35rem 0 0", lineHeight: 1.5 }}>
-              {STATUS_CEP}.
+            <h2 className="trio-title">Termo de consentimento</h2>
+            <p className="trio-text">
+              Leia com calma antes de decidir e{" "}
+              <button type="button" className="inline-link" onClick={handleStart}>
+                baixe o PDF
+              </button>{" "}
+              para guardar.
             </p>
           </div>
         </div>
       </section>
 
-      <main className="study-main">
-        <div className="study-container" style={{ display: "flex", flexDirection: "column", gap: "2.5rem", paddingTop: "1rem" }}>
-          <section className="study-card">
-            <h2 style={{ fontSize: "1.35rem", fontWeight: 700, margin: "0 0 0.5rem" }}>Por que este estudo</h2>
-            <p style={{ fontSize: "0.94rem", color: "var(--text-muted)", lineHeight: 1.65, margin: 0 }}>
-              Pesquisar sintomas na internet pode ajudar a tirar dúvidas rápidas, mas em algumas situações aumenta a preocupação com a saúde (cybercondria). Queremos investigar como essa busca, junto à ansiedade e à confiança na própria capacidade de resolver problemas, se relaciona com escolhas sob incerteza no dia a dia.
+      <section className="ibro-why">
+        <div className="ibro-why-inner">
+          <h2 className="why-heading">Por que este estudo</h2>
+          <div className="why-paragraphs">
+            <p>
+              Cerca de metade dos usuários de internet no Brasil procura informações de saúde na rede (Cetic.br, 2024). Para algumas pessoas, essa busca aumenta a preocupação em vez de ajudar, o que se chama cybercondria.
             </p>
-          </section>
+            <p>
+              Este estudo investiga a relação entre a cybercondria, a ansiedade, a confiança em si e a forma como tomamos decisões.
+            </p>
+          </div>
+        </div>
+      </section>
 
-          <section>
-            <div style={{ marginBottom: "1rem" }}>
-              <h2 style={{ fontSize: "1.35rem", fontWeight: 700, margin: 0 }}>Como funciona na prática</h2>
-              <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", margin: "0.3rem 0 0" }}>
-                São 6 etapas rápidas na ordem abaixo. Não existe resposta certa ou errada.
-              </p>
-            </div>
-            <div className="steps-grid">
-              {WORKFLOW_TILES.map((item) => (
-                <div key={item.n} className="step-tile">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-                    <span
-                      style={{
-                        width: "28px",
-                        height: "28px",
-                        borderRadius: "8px",
-                        background: "var(--primary-soft)",
-                        color: "var(--primary-strong)",
-                        fontWeight: 700,
-                        fontSize: "0.84rem",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      {item.n}
-                    </span>
-                    <span style={{ fontSize: "0.75rem", color: "var(--text-subtle)", fontWeight: 600 }}>
-                      ~ {item.time}
-                    </span>
-                  </div>
-                  <h3 style={{ fontSize: "0.98rem", fontWeight: 700, margin: "0 0 0.25rem" }}>{item.title}</h3>
-                  <p style={{ fontSize: "0.83rem", color: "var(--text-muted)", lineHeight: 1.5, margin: 0 }}>
-                    {item.desc}
-                  </p>
+      <section className="ibro-section" id="como-funciona">
+        <h2 className="sec-head">Como funciona</h2>
+        <p className="sec-sub">Seis etapas. Dá para salvar e sair quando quiser.</p>
+
+        <ol className="steps-tiles">
+          {WORKFLOW_TILES.map((t) => (
+            <li key={t.num} className="step-tile">
+              <div className="tile-illus">{t.icon}</div>
+              <div>
+                <div className="tile-label">
+                  <span className="tile-num">{t.num}</span>
+                  <span>{t.name}</span>
                 </div>
-              ))}
-            </div>
-          </section>
+                <div className="tile-meta">{t.meta}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
 
-          <section className="study-card">
-            <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase" }}>
-              Exemplo de pergunta (não salvo)
-            </div>
-            <h3 style={{ fontSize: "1.05rem", fontWeight: 700, margin: "0.35rem 0 0.35rem" }}>
-              Experimente como você vai responder nos questionários
-            </h3>
-            <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", margin: "0 0 1rem" }}>
-              “Quando pesquiso um sintoma online, continuo buscando outras páginas para ter mais certeza.”
-            </p>
-            <div className="demo-likert-grid">
-              {DEMO_LIKERT.map((opt) => (
-                <button
-                  key={opt.val}
-                  type="button"
-                  onClick={() => setSampleVal(opt.val)}
-                  className={`likert-opt ${sampleVal === opt.val ? "is-selected" : ""}`}
-                >
-                  <span style={{ fontSize: "0.95rem", fontWeight: 700 }}>{opt.val}</span>
-                  <span>{opt.label}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            <h2 style={{ fontSize: "1.35rem", fontWeight: 700, margin: "0 0 0.25rem" }}>Antes de começar</h2>
-
-            <details className="faq-item">
-              <summary>Quem pode participar?</summary>
-              <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", marginTop: "0.65rem", lineHeight: 1.6 }}>
-                Pessoas com 18 anos ou mais (com foco principal de análise entre 18 e 25 anos). Caso você tenha menos de 18 anos, a plataforma avisará logo na triagem inicial antes de coletar dados.
-              </p>
-            </details>
-
-            <details className="faq-item">
-              <summary>Meus dados pessoais ou IP ficam ligados ao meu nome?</summary>
-              <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", marginTop: "0.65rem", lineHeight: 1.6 }}>
-                Não pedimos nome, CPF ou endereço nas respostas. A plataforma registra informações técnicas de acesso (como navegador, sistema operacional, endereço IP e localização aproximada) apenas para segurança e funcionamento técnico da coleta, detalhadas no TCLE antes de você aceitar.
-              </p>
-            </details>
-
-            <details className="faq-item">
-              <summary>Como funciona o código pessoal para retomar ou pedir exclusão?</summary>
-              <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", marginTop: "0.65rem", lineHeight: 1.6 }}>
-                Na próxima tela você cria uma base simples (3 letras + dia e mês) e o sistema adiciona um sufixo de 2 dígitos, como MAR0703-48. Guarde esse código para retomar em outro momento ou solicitar a exclusão dos seus dados pelo e-mail {PESQUISADORA.email}.
-              </p>
-            </details>
-
-            <details className="faq-item">
-              <summary>O jogo de cartas envolve dinheiro real ou pontuação avaliativa?</summary>
-              <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", marginTop: "0.65rem", lineHeight: 1.6 }}>
-                Não. Todo o saldo do Iowa Gambling Task é fictício e serve apenas para simular ganhos e perdas durante as escolhas. Também não há pagamento nem gratificação pela participação.
-              </p>
-            </details>
-          </section>
-
-          <section
-            className="study-card"
+        <div className="likert-demo-card">
+          <div
             style={{
-              textAlign: "center",
-              background: "var(--surface)",
-              borderColor: "color-mix(in srgb, var(--primary) 35%, var(--border))",
+              display: "flex",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "0.4rem",
+              fontSize: "0.78rem",
+              color: "var(--text-muted)",
+              marginBottom: "0.55rem",
             }}
           >
-            <h2 style={{ fontSize: "1.35rem", fontWeight: 700, margin: "0 0 0.5rem" }}>Pronto para começar?</h2>
-            <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", margin: "0 0 1.25rem" }}>
-              Você lerá o Termo de Consentimento completo antes de responder a qualquer pergunta.
-            </p>
-            <button type="button" onClick={handleStart} disabled={loading} className="btn-primary is-ready">
-              {loading ? "Preparando sua sessão..." : "Começar agora →"}
-            </button>
-          </section>
+            <span>
+              <strong style={{ color: "var(--primary-strong)" }}>EXEMPLO</strong> · Etapa 3 de 6 (CSS-33)
+            </span>
+            <span>Assim aparece uma pergunta da escala (apenas demonstração)</span>
+          </div>
+          <p style={{ fontSize: "0.96rem", fontWeight: 700, margin: "0 0 0.85rem" }}>
+            Pesquiso os mesmos sintomas na Internet mais de uma vez.
+          </p>
+          <div className="likert-demo-grid" role="group" aria-label="Exemplo de resposta na escala Likert">
+            {DEMO_LIKERT.map((opt) => (
+              <button
+                key={opt.val}
+                type="button"
+                className={`likert-demo-btn ${sampleVal === opt.val ? "is-selected" : ""}`}
+                onClick={() => setSampleVal(opt.val)}
+                aria-pressed={sampleVal === opt.val}
+              >
+                <span style={{ fontSize: "0.92rem", fontWeight: 700 }}>{opt.val}</span>
+                <span>{opt.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
-      </main>
+      </section>
 
-      <footer className="study-footer">
-        <div>
-          {STATUS_CEP} · Pesquisadora responsável: {PESQUISADORA.nome} ({PESQUISADORA.email})
+      <section className="ibro-section" id="antes">
+        <h2 className="sec-head" style={{ marginBottom: "0.9rem" }}>
+          Antes de começar
+        </h2>
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+          <details className="cs-details">
+            <summary>Quem pode participar</summary>
+            <div className="faq-body">
+              <p>Pessoas de 18 a 25 anos que leem português e têm acesso à internet (e adultos com 26 anos ou mais registrados em coorte separada).</p>
+              <p>
+                Não podem participar pessoas com menos de 18 anos, com transtorno neurológico ou psiquiátrico grave que atrapalhe a compreensão das tarefas, nem quem usa medicamento psicotrópico que afete muito a atenção ou o humor.
+              </p>
+            </div>
+          </details>
+
+          <details className="cs-details">
+            <summary>O que acontece com as suas respostas</summary>
+            <div className="faq-body">
+              <p>
+                As respostas não levam o seu nome. Elas ficam ligadas só ao seu código pessoal (com sufixo aleatório de 2 dígitos), que serve para retomar a sessão ou pedir a exclusão dos dados pelo e-mail do projeto, se quiser.
+              </p>
+              <p>
+                Os dados ficam em ambiente protegido por senha, com acesso só da equipe, por pelo menos 5 anos. Os resultados são analisados em conjunto, sem identificar ninguém.
+              </p>
+            </div>
+          </details>
+
+          <details className="cs-details">
+            <summary>Se você se sentir mal</summary>
+            <div className="faq-body">
+              <p>
+                Algumas perguntas falam de saúde e ansiedade. Você pode pausar, pular uma pergunta ou parar quando quiser, sem nenhum prejuízo.
+              </p>
+              <p>
+                A equipe responde pelo e-mail {PESQUISADORA.email} em {PESQUISADORA.prazoResposta}. Não fazemos atendimento psicológico, mas acolhemos e indicaremos serviços gratuitos de saúde.
+              </p>
+            </div>
+          </details>
+
+          <details className="cs-details">
+            <summary>Quem faz a pesquisa</summary>
+            <div className="faq-body">
+              <p>
+                {PESQUISADORA.nome}, mestranda do Programa de Pós-Graduação em Psicobiologia da FFCLRP-USP, com orientação do {PESQUISADORA.orientador}.
+              </p>
+              <p>CEP FFCLRP-USP: (16) 3315-4811 · coetp@listas.ffclrp.usp.br.</p>
+            </div>
+          </details>
         </div>
-        <div style={{ marginTop: "0.25rem", opacity: 0.85 }}>
-          Orientação: {PESQUISADORA.orientador} · FFCLRP-USP
+      </section>
+
+      <section className="ibro-section">
+        <div className="ibro-closing">
+          <p style={{ margin: 0, fontSize: "1rem", fontWeight: 700, maxWidth: "40ch" }}>
+            A participação é voluntária e você pode parar a qualquer momento.
+          </p>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", flexWrap: "wrap" }}>
+            <button type="button" className="btn-primary" onClick={handleStart} disabled={loading}>
+              {loading ? "Preparando..." : "Participar da pesquisa"}
+            </button>
+            <a className="btn-secondary-pill" href="#como-funciona">
+              Ver as etapas
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <footer className="ibro-footer">
+        <div
+          style={{
+            maxWidth: "1040px",
+            margin: "0 auto",
+            display: "flex",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+          }}
+        >
+          <span>{STATUS_CEP}</span>
+          <span>Contato: {PESQUISADORA.email}</span>
         </div>
       </footer>
     </div>

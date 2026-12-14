@@ -4,7 +4,15 @@ import { PaginatedScaleShell } from "../../components/PaginatedScaleShell";
 import { GSE_ITEMS, GSE_SCALE } from "../../data/instruments";
 import { studyApi } from "../../utils/api";
 import { enqueuePendingSync, isNetworkError } from "../../utils/pendingSync";
-import { markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
+import {
+  getOwnedDraft,
+  getParticipantId,
+  markStepComplete,
+  requireParticipant,
+  setOwnedDraft,
+  STORAGE_KEYS,
+  storage,
+} from "../../utils/storage";
 
 const GSE_PAGES: [number, number][] = [
   [0, 5],
@@ -14,15 +22,16 @@ const GSE_PAGES: [number, number][] = [
 export default function GSEPage() {
   const navigate = useNavigate();
   const [responses, setResponses] = useState<Record<string, number>>(
-    () => storage.get<Record<string, number>>(STORAGE_KEYS.GSE) || {}
+    () => getOwnedDraft<Record<string, number>>(STORAGE_KEYS.GSE, getParticipantId()) || {}
   );
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
 
   const handleSelect = (itemNum: number, value: number) => {
+    const pid = getParticipantId();
     setResponses((prev) => {
       const next = { ...prev, [`item_${itemNum}`]: value };
-      storage.set(STORAGE_KEYS.GSE, next);
+      setOwnedDraft(STORAGE_KEYS.GSE, pid, next);
       return next;
     });
   };
@@ -30,15 +39,15 @@ export default function GSEPage() {
   const handleSubmit = async () => {
     setLoading(true);
     setApiError("");
+    const id = requireParticipant();
     try {
-      const id = requireParticipant();
       await studyApi.saveGSE(id, responses);
       markStepComplete("gse");
       storage.remove(STORAGE_KEYS.GSE);
       navigate("/igt");
     } catch (err) {
       if (isNetworkError(err)) {
-        enqueuePendingSync({ type: "gse", payload: responses, savedAt: new Date().toISOString() });
+        enqueuePendingSync({ participantId: id, type: "gse", payload: responses, savedAt: new Date().toISOString() });
         markStepComplete("gse");
         navigate("/igt");
       } else {
@@ -52,6 +61,7 @@ export default function GSEPage() {
   return (
     <PaginatedScaleShell
       stepKey="gse"
+      toolName="GSE"
       title="Escala de Autoeficácia Geral (GSE)"
       citation="Schwarzer & Jerusalem (1995) · Adaptação brasileira: Teixeira & Ferreira (2020)"
       instructions={

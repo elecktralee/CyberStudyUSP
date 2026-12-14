@@ -38,13 +38,31 @@ export default function TCLEPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const codigoValido =
-    /^[A-Za-z]{3}$/.test(letras) &&
-    /^(0[1-9]|[12]\d|3[01])$/.test(dia) &&
-    /^(0[1-9]|1[0-2])$/.test(mes);
+  const diaNum = Number(dia);
+  const mesNum = Number(mes);
+  const letrasOk = /^[A-Za-z]{3}$/.test(letras);
+  const diaOk = /^\d{1,2}$/.test(dia) && diaNum >= 1 && diaNum <= 31;
+  const mesOk = /^\d{1,2}$/.test(mes) && mesNum >= 1 && mesNum <= 12;
+
+  const diaErroMsg = dia && !diaOk ? "Informe um dia de 01 a 31." : "";
+  const mesErroMsg = mes && !mesOk ? "Informe um mês de 01 a 12." : "";
+
+  const codigoValido = letrasOk && diaOk && mesOk;
   const codigoPreview = codigoValido
-    ? `${letras.toUpperCase()}${dia.padStart(2, "0")}${mes.padStart(2, "0")}`
+    ? `${letras.toUpperCase()}${String(diaNum).padStart(2, "0")}${String(mesNum).padStart(2, "0")}`
     : "";
+
+  const padDiaOnBlur = () => {
+    if (diaOk && dia.length === 1) {
+      setDia(String(diaNum).padStart(2, "0"));
+    }
+  };
+
+  const padMesOnBlur = () => {
+    if (mesOk && mes.length === 1) {
+      setMes(String(mesNum).padStart(2, "0"));
+    }
+  };
 
   const continuarIdade = async () => {
     if (faixa !== "adulto" || !codigoValido) return;
@@ -63,7 +81,7 @@ export default function TCLEPage() {
       const msg = e instanceof Error ? e.message : "";
       setGateError(
         msg === "Este participante já tem um código pessoal definido."
-          ? "Este aparelho já está ligado a outro código pessoal. Se você já começou a participar, volte à página inicial e use “Retomar com meu código”. Se começou agora, feche e inicie novamente."
+          ? "Este aparelho já está ligado a outro código pessoal. Se você já começou a participar, volte à página inicial e use “Retomar”. Se começou agora como nova pessoa, clique em Voltar e escolha “Começar do zero”."
           : "Não foi possível guardar seu código pessoal. Verifique sua conexão e tente novamente."
       );
     } finally {
@@ -117,7 +135,7 @@ export default function TCLEPage() {
 
   if (etapa === "idade") {
     return (
-      <StudyLayout currentStep="tcle" substepCurrent={1} substepTotal={2} substepLabel="Triagem inicial" narrow>
+      <StudyLayout currentStep="tcle" toolName="Consentimento" substepCurrent={1} substepTotal={2} substepLabel="Triagem" narrow>
         <div className="gate-wrap">
           <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
             <div>
@@ -188,7 +206,7 @@ export default function TCLEPage() {
                   <div style={{ fontWeight: 700, fontSize: "0.96rem" }}>Crie seu código pessoal</div>
                   <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.25rem 0 0", lineHeight: 1.55 }}>
                     Forme o código com as <strong>3 primeiras letras do seu primeiro nome</strong> +{" "}
-                    <strong>dia e mês de nascimento</strong> (ex.: Maria, 7 de março {"->"} <strong>MAR0703</strong>).
+                    <strong>dia (01 a 31) e mês (01 a 12) do nascimento</strong> (ex.: Maria, dia 7 de março {"->"} <strong>MAR0703</strong>). Se digitar só 1 número, o sistema completa o zero na frente automaticamente.
                   </p>
                 </div>
 
@@ -219,13 +237,14 @@ export default function TCLEPage() {
                     inputMode="numeric"
                     value={dia}
                     onChange={(e) => setDia(e.target.value.replace(/\D/g, "").slice(0, 2))}
-                    placeholder="Dia (07)"
+                    onBlur={padDiaOnBlur}
+                    placeholder="Dia (01 a 31)"
                     maxLength={2}
                     aria-label="Dia do nascimento"
                     style={{
                       padding: "0.75rem 0.5rem",
                       borderRadius: "12px",
-                      border: "1.5px solid var(--border-strong)",
+                      border: `1.5px solid ${diaErroMsg ? "var(--danger)" : "var(--border-strong)"}`,
                       background: "var(--surface)",
                       color: "var(--text)",
                       textAlign: "center",
@@ -239,13 +258,14 @@ export default function TCLEPage() {
                     inputMode="numeric"
                     value={mes}
                     onChange={(e) => setMes(e.target.value.replace(/\D/g, "").slice(0, 2))}
-                    placeholder="Mês (03)"
+                    onBlur={padMesOnBlur}
+                    placeholder="Mês (01 a 12)"
                     maxLength={2}
                     aria-label="Mês do nascimento"
                     style={{
                       padding: "0.75rem 0.5rem",
                       borderRadius: "12px",
-                      border: "1.5px solid var(--border-strong)",
+                      border: `1.5px solid ${mesErroMsg ? "var(--danger)" : "var(--border-strong)"}`,
                       background: "var(--surface)",
                       color: "var(--text)",
                       textAlign: "center",
@@ -256,13 +276,19 @@ export default function TCLEPage() {
                   />
                 </div>
 
+                {(diaErroMsg || mesErroMsg) && (
+                  <p style={{ fontSize: "0.8rem", color: "var(--danger)", margin: 0, fontWeight: 600 }}>
+                    {[diaErroMsg, mesErroMsg].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+
                 <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: 0, lineHeight: 1.5 }}>
                   {codigoValido ? (
                     <>
-                      Base informada: <strong>{codigoPreview}</strong>. Na próxima tela o sistema acrescenta 2 dígitos aleatórios para evitar códigos repetidos.
+                      Base formatada: <strong>{codigoPreview}</strong>. Na próxima tela o sistema acrescenta 2 dígitos aleatórios para evitar códigos repetidos.
                     </>
                   ) : (
-                    "Preencha os 3 campos para continuar."
+                    "Preencha os 3 campos (letras, dia 01 a 31 e mês 01 a 12) para continuar."
                   )}
                 </p>
               </div>
@@ -305,7 +331,7 @@ export default function TCLEPage() {
   }
 
   return (
-    <StudyLayout currentStep="tcle" substepCurrent={2} substepTotal={2} substepLabel="Termo de Consentimento">
+    <StudyLayout currentStep="tcle" toolName="TCLE" substepCurrent={2} substepTotal={2} substepLabel="Termo">
       <div className="tcle-shell">
         <aside className="tcle-aside" aria-label="Navegação do Termo">
           <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase", marginBottom: "0.55rem" }}>
@@ -320,13 +346,7 @@ export default function TCLEPage() {
           </nav>
 
           {codigoConfirmado && (
-            <div
-              style={{
-                marginTop: "1rem",
-                paddingTop: "0.9rem",
-                borderTop: "1px solid var(--border)",
-              }}
-            >
+            <div style={{ marginTop: "1rem", paddingTop: "0.9rem", borderTop: "1px solid var(--border)" }}>
               <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>
                 Seu código pessoal
               </div>

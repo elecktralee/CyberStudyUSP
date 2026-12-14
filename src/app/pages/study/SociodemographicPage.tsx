@@ -1,11 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { StudyLayout } from "../../components/StudyLayout";
+import { PhoneScrollIcon, StudyLayout } from "../../components/StudyLayout";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
 import { useEditGuards } from "../../hooks/useBatchReveal";
 import { studyApi } from "../../utils/api";
 import { enqueuePendingSync, isNetworkError } from "../../utils/pendingSync";
-import { markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
+import {
+  getOwnedDraft,
+  getParticipantId,
+  markStepComplete,
+  requireParticipant,
+  setOwnedDraft,
+  STORAGE_KEYS,
+} from "../../utils/storage";
 
 interface FormData {
   age: string;
@@ -280,7 +287,8 @@ const PARTS = [
 export default function SociodemographicPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState<FormData>(() => {
-    const saved = storage.get<FormData>(STORAGE_KEYS.SOCIO);
+    const pid = getParticipantId();
+    const saved = getOwnedDraft<FormData>(STORAGE_KEYS.SOCIO, pid);
     return saved ? { ...INITIAL_FORM, ...saved } : INITIAL_FORM;
   });
   const [part, setPart] = useState<0 | 1 | 2>(0);
@@ -288,9 +296,9 @@ export default function SociodemographicPage() {
   const [mapFilter, setMapFilter] = useState<"all" | "missing">("all");
   const [whyOpen, setWhyOpen] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
+  const [reverseNextKey, setReverseNextKey] = useState<keyof FormData | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
-  const [offlineNote, setOfflineNote] = useState("");
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const { autoScroll, toggleAutoScroll, pausedByManualScroll, scrollToTarget, activityHint, notifyPausedForEdit } =
@@ -298,8 +306,13 @@ export default function SociodemographicPage() {
   const { openForEdit, isEditing } = useEditGuards();
 
   useEffect(() => {
-    storage.set(STORAGE_KEYS.SOCIO, form);
+    setOwnedDraft(STORAGE_KEYS.SOCIO, getParticipantId(), form);
   }, [form]);
+
+  useEffect(() => {
+    setReverseNextKey(null);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [part]);
 
   const partQuestions = useMemo(() => QUESTIONS.filter((q) => q.part === part), [part]);
   const requiredAll = useMemo(() => QUESTIONS.filter((q) => q.required), []);
@@ -312,10 +325,8 @@ export default function SociodemographicPage() {
   const partMissingCount = partQuestions.filter((q) => q.required && !form[q.key]).length;
 
   const handleSelectOption = (q: QuestionDef, value: string) => {
-    setForm((prev) => {
-      const next = { ...prev, [q.key]: value };
-      return next;
-    });
+    const updatedForm = { ...form, [q.key]: value };
+    setForm(updatedForm);
     setErrors((prev) => ({ ...prev, [q.key]: "" }));
 
     if (isEditing(q.key)) {
@@ -324,13 +335,28 @@ export default function SociodemographicPage() {
     }
 
     const idx = partQuestions.findIndex((item) => item.key === q.key);
+    let nextBelow: QuestionDef | null = null;
     for (let i = idx + 1; i < partQuestions.length; i += 1) {
-      const candidate = partQuestions[i];
-      if (!form[candidate.key] && candidate.required) {
-        scrollToTarget(itemRefs.current[candidate.key] ?? null);
+      if (!updatedForm[partQuestions[i].key] && partQuestions[i].required) {
+        nextBelow = partQuestions[i];
         break;
       }
     }
+
+    if (nextBelow) {
+      setReverseNextKey(null);
+      scrollToTarget(itemRefs.current[nextBelow.key] ?? null);
+      return;
+    }
+
+    let nearestAbove: QuestionDef | null = null;
+    for (let i = idx - 1; i >= 0; i -= 1) {
+      if (!updatedForm[partQuestions[i].key] && partQuestions[i].required) {
+        nearestAbove = partQuestions[i];
+        break;
+      }
+    }
+    setReverseNextKey(nearestAbove ? nearestAbove.key : null);
   };
 
   const handleNextPart = () => {
@@ -351,7 +377,6 @@ export default function SociodemographicPage() {
 
     if (part < 2) {
       setPart((p) => (p + 1) as 0 | 1 | 2);
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
 
@@ -378,20 +403,18 @@ export default function SociodemographicPage() {
 
     setLoading(true);
     setApiError("");
-    setOfflineNote("");
+
+    const id = requireParticipant();
+    const payload = { ...form, foraFaixaAlvo: Number(form.age) > 25 };
 
     try {
-      const id = requireParticipant();
-      const payload = { ...form, foraFaixaAlvo: Number(form.age) > 25 };
       await studyApi.saveSociodemographic(id, payload);
       markStepComplete("socio");
       navigate("/css33");
     } catch (err) {
       if (isNetworkError(err)) {
-        const payload = { ...form, foraFaixaAlvo: Number(form.age) > 25 };
-        enqueuePendingSync({ type: "sociodemographic", payload, savedAt: new Date().toISOString() });
+        enqueuePendingSync({ participantId: id, type: "sociodemographic", payload, savedAt: new Date().toISOString() });
         markStepComplete("socio");
-        setOfflineNote("Sem conexão no momento. Seus dados ficaram salvos neste aparelho para envio automático depois.");
         navigate("/css33");
       } else {
         setApiError("Não foi possível salvar seus dados agora. Tente novamente em instantes.");
@@ -415,58 +438,57 @@ export default function SociodemographicPage() {
     return true;
   });
 
+  const scrollButtonTitle = pausedByManualScroll
+    ? "Rolagem pausada · tocar para retomar"
+    : autoScroll
+    ? "Rolagem automática ligada"
+    : "Rolagem automática desligada";
+
   return (
     <StudyLayout
       currentStep="socio"
+      toolName="Dados Sociodemográficos"
       substepCurrent={part + 1}
       substepTotal={3}
-      substepLabel={PARTS[part].title}
+      substepLabel="Parte"
       narrow
       headerRight={
-        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-          <button
-            type="button"
-            onClick={toggleAutoScroll}
-            className={`autoscroll-chip ${pausedByManualScroll ? "is-paused" : autoScroll ? "is-active" : ""}`}
-          >
-            {pausedByManualScroll ? "Rolagem pausada · Retomar" : autoScroll ? "Rolagem auto: ligada" : "Rolagem auto: desligada"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowMap((v) => !v)}
-            className="btn-secondary-pill"
-            style={{ padding: "0.35rem 0.72rem", fontSize: "0.75rem" }}
-          >
-            Mapa ({requiredAll.length - missingRequiredCount}/{requiredAll.length})
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={toggleAutoScroll}
+          className={`scroll-icon-btn ${pausedByManualScroll ? "is-paused" : autoScroll ? "is-on" : ""}`}
+          aria-label={scrollButtonTitle}
+          aria-pressed={autoScroll && !pausedByManualScroll}
+          title={scrollButtonTitle}
+        >
+          <PhoneScrollIcon size={20} />
+        </button>
       }
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
-        <div className="study-card" style={{ padding: "1.15rem 1.35rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <div className="study-card" style={{ padding: "1.05rem 1.25rem" }}>
+          <div className="title-action-row">
             <div>
-              <h1 style={{ fontSize: "1.35rem", fontWeight: 700, margin: 0 }}>{PARTS[part].title}</h1>
-              <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", margin: "0.25rem 0 0" }}>
+              <h1 style={{ fontSize: "1.3rem", fontWeight: 700, margin: 0 }}>{PARTS[part].title}</h1>
+              <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.2rem 0 0" }}>
                 {PARTS[part].subtitle} Suas respostas não ficam ligadas ao seu nome.
               </p>
             </div>
-            <span className="stage-pill">
-              {partMissingCount === 0 ? "Parte completa" : `${partMissingCount} obrigatória(s) restante(s)`}
-            </span>
-          </div>
-
-          <div style={{ display: "flex", gap: "0.45rem", marginTop: "0.9rem", flexWrap: "wrap" }}>
-            {PARTS.map((p) => (
+            {partMissingCount === 0 && (
               <button
-                key={p.id}
                 type="button"
-                onClick={() => setPart(p.id)}
-                className={`map-pill ${part === p.id ? "is-done" : ""}`}
+                onClick={() => (part < 2 ? handleNextPart() : handleSubmit())}
+                disabled={loading}
+                className="btn-top-next"
+                aria-label={part < 2 ? "Ir para próxima parte" : "Avançar para CSS-33"}
+                title={part < 2 ? "Próxima parte" : "Avançar para CSS-33"}
               >
-                {p.title}
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
               </button>
-            ))}
+            )}
           </div>
         </div>
 
@@ -531,7 +553,7 @@ export default function SociodemographicPage() {
               className={`q-block ${answered ? "is-answered" : ""}`}
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.65rem" }}>
-                <label style={{ fontWeight: 700, fontSize: "0.96rem", lineHeight: 1.4 }}>
+                <label style={{ fontWeight: 700, fontSize: "0.95rem", lineHeight: 1.4 }}>
                   {q.label} {q.required && <span style={{ color: "var(--danger)" }}>*</span>}
                 </label>
 
@@ -676,9 +698,19 @@ export default function SociodemographicPage() {
           );
         })}
 
-        {offlineNote && (
-          <div className="net-banner">
-            <span>{offlineNote}</span>
+        {reverseNextKey && (
+          <div className="cs-continue-float">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                const k = reverseNextKey;
+                setReverseNextKey(null);
+                itemRefs.current[k]?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }}
+            >
+              Continuar · Ir para pergunta pendente ↑
+            </button>
           </div>
         )}
 
@@ -699,42 +731,49 @@ export default function SociodemographicPage() {
           </div>
         )}
 
-        <div
-          className="study-card"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "0.75rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => (part > 0 ? setPart((p) => (p - 1) as 0 | 1 | 2) : navigate("/tcle"))}
-            className="btn-secondary-pill"
-          >
-            {part > 0 ? "← Parte anterior" : "← Voltar ao TCLE"}
-          </button>
+        <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => (part > 0 ? setPart((p) => (p - 1) as 0 | 1 | 2) : navigate("/tcle"))}
+              className="btn-secondary-pill"
+            >
+              {part > 0 ? "← Parte anterior" : "← Voltar ao TCLE"}
+            </button>
 
-          {part < 2 ? (
+            {part < 2 ? (
+              <button
+                type="button"
+                onClick={handleNextPart}
+                className={`btn-primary ${partMissingCount === 0 ? "is-ready" : ""}`}
+              >
+                Próxima parte →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={loading}
+                className={`btn-primary ${allValid && !loading ? "is-ready" : ""}`}
+              >
+                {loading ? "Salvando perfil..." : "Avançar para CSS-33 →"}
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
+            <span>
+              {requiredAll.length - missingRequiredCount}/{requiredAll.length} itens obrigatórios respondidos
+            </span>
             <button
               type="button"
-              onClick={handleNextPart}
-              className={`btn-primary ${partMissingCount === 0 ? "is-ready" : ""}`}
+              onClick={() => setShowMap((v) => !v)}
+              className="inline-link"
+              style={{ fontSize: "0.8rem" }}
             >
-              Próxima parte →
+              {showMap ? "Fechar mapa de respostas" : "Ver mapa de respostas"}
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={loading}
-              className={`btn-primary ${allValid && !loading ? "is-ready" : ""}`}
-            >
-              {loading ? "Salvando perfil..." : "Avançar para CSS-33 →"}
-            </button>
-          )}
+          </div>
         </div>
       </div>
 

@@ -9,7 +9,12 @@ import {
   getPendingSync,
   type PendingSyncItem,
 } from "../../utils/pendingSync";
-import { clearStudyData, getParticipantId, STORAGE_KEYS, storage } from "../../utils/storage";
+import {
+  clearStudyData,
+  getParticipantId,
+  STORAGE_KEYS,
+  storage,
+} from "../../utils/storage";
 
 const SHARE_TEXT =
   "Você sente algo estranho e a primeira coisa que faz é pesquisar na internet? Participe da pesquisa Cybercondria e Tomada de Decisão (USP):";
@@ -32,7 +37,9 @@ export default function CompletionPage() {
   );
   const [codeCopyMsg, setCodeCopyMsg] = useState("");
 
-  const [pendingItems, setPendingItems] = useState<PendingSyncItem[]>(() => getPendingSync());
+  const [pendingItems, setPendingItems] = useState<PendingSyncItem[]>(() =>
+    getPendingSync(getParticipantId())
+  );
   const [syncingPending, setSyncingPending] = useState(false);
   const [syncStatusMsg, setSyncStatusMsg] = useState("");
 
@@ -44,8 +51,20 @@ export default function CompletionPage() {
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/` : "";
   const fullInviteText = `${SHARE_TEXT} ${shareUrl}`;
 
-  // Pré-gera o card 900x1030 em segundo plano para resposta instantânea ao tocar em Compartilhar
+  // Pré-gera o card 900x1030 e remove rascunhos locais se tudo já estiver sincronizado
   useEffect(() => {
+    const pid = getParticipantId();
+    if (getPendingSync(pid).length === 0) {
+      [
+        STORAGE_KEYS.SOCIO,
+        STORAGE_KEYS.CSS33,
+        STORAGE_KEYS.GAD7,
+        STORAGE_KEYS.GSE,
+        STORAGE_KEYS.IGT_TRIALS,
+        STORAGE_KEYS.IGT_DECK_INDEXES,
+        STORAGE_KEYS.IGT_BALANCE,
+      ].forEach((k) => storage.remove(k));
+    }
     buildInviteCardAsset().catch((err) => {
       console.warn("Pré-geração do card de convite falhou:", err);
     });
@@ -176,16 +195,11 @@ export default function CompletionPage() {
     setSyncingPending(true);
     setSyncStatusMsg("");
     const result = await flushPendingSync(pid);
-    setPendingItems(getPendingSync());
+    setPendingItems(getPendingSync(pid));
     setSyncingPending(false);
 
     if (result.remaining === 0) {
-      storage.remove(STORAGE_KEYS.CSS33);
-      storage.remove(STORAGE_KEYS.GAD7);
-      storage.remove(STORAGE_KEYS.GSE);
-      storage.remove(STORAGE_KEYS.IGT_TRIALS);
-      storage.remove(STORAGE_KEYS.IGT_DECK_INDEXES);
-      storage.remove(STORAGE_KEYS.IGT_BALANCE);
+      clearStudyData(true);
       setSyncStatusMsg("Todas as etapas pendentes foram enviadas com sucesso ao servidor!");
     } else {
       setSyncStatusMsg(
@@ -226,8 +240,8 @@ export default function CompletionPage() {
         future_optin: futureOptin,
       });
       setState("done");
-      if (getPendingSync().length === 0) {
-        clearStudyData();
+      if (getPendingSync(getParticipantId()).length === 0) {
+        clearStudyData(true);
       }
     } catch {
       setState("error");
@@ -238,7 +252,7 @@ export default function CompletionPage() {
   }
 
   return (
-    <StudyLayout currentStep="igt" substepCurrent={6} substepTotal={6} substepLabel="Participação concluída">
+    <StudyLayout currentStep="igt" toolName="Conclusão" substepCurrent={6} substepTotal={6} substepLabel="Finalizada">
       <div className="end-shell">
         <aside className="end-aside">
           {personalCode && (

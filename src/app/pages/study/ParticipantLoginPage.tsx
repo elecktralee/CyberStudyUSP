@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { StudyLayout } from "../../components/StudyLayout";
 import { studyApi } from "../../utils/api";
 import { clearPendingSyncType } from "../../utils/pendingSync";
-import { storage, STORAGE_KEYS } from "../../utils/storage";
+import { clearStudyData, storage, STORAGE_KEYS } from "../../utils/storage";
 
 export default function ParticipantLoginPage() {
   const navigate = useNavigate();
@@ -23,6 +23,11 @@ export default function ParticipantLoginPage() {
     setError("");
     try {
       const res = await studyApi.resume(code);
+      const prevId = storage.get<string>(STORAGE_KEYS.PARTICIPANT_ID);
+      if (prevId && prevId !== res.participantId) {
+        clearStudyData(true);
+      }
+
       storage.set(STORAGE_KEYS.PARTICIPANT_ID, res.participantId);
       storage.set(STORAGE_KEYS.IGT_GROUP, res.igtGroup);
       storage.set(STORAGE_KEYS.SESSION_START, res.sessionStart);
@@ -36,26 +41,26 @@ export default function ParticipantLoginPage() {
       }
       if (res.steps.socio) {
         done.push("socio");
-        clearPendingSyncType("sociodemographic");
+        clearPendingSyncType("sociodemographic", res.participantId);
       }
       if (res.steps.css33) {
         done.push("css33");
-        clearPendingSyncType("css33");
+        clearPendingSyncType("css33", res.participantId);
       }
       if (res.steps.gad7) {
         done.push("gad7");
-        clearPendingSyncType("gad7");
+        clearPendingSyncType("gad7", res.participantId);
       }
       if (res.steps.gse) {
         done.push("gse");
-        clearPendingSyncType("gse");
+        clearPendingSyncType("gse", res.participantId);
       }
       if (res.steps.igt) {
         done.push("igt");
-        clearPendingSyncType("igt");
+        clearPendingSyncType("igt", res.participantId);
       }
       if (res.steps.completed) {
-        clearPendingSyncType("complete");
+        clearPendingSyncType("complete", res.participantId);
       }
 
       storage.set(STORAGE_KEYS.COMPLETED_STEPS, done);
@@ -86,7 +91,7 @@ export default function ParticipantLoginPage() {
   };
 
   return (
-    <StudyLayout narrow>
+    <StudyLayout toolName="Retomar participação" narrow>
       <div className="gate-wrap">
         <div className="study-card">
           <div style={{ textAlign: "center", marginBottom: "1.5rem" }}>

@@ -15,7 +15,15 @@ import {
 } from "../../data/igt-config";
 import { studyApi } from "../../utils/api";
 import { enqueuePendingSync, isNetworkError } from "../../utils/pendingSync";
-import { markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
+import {
+  getOwnedDraft,
+  getParticipantId,
+  markStepComplete,
+  requireParticipant,
+  setOwnedDraft,
+  STORAGE_KEYS,
+  storage,
+} from "../../utils/storage";
 
 interface HoverEvent {
   deck: DeckId;
@@ -43,7 +51,7 @@ type Phase = "instructions" | "choosing" | "feedback" | "saving" | "results";
 const REWARD_COUNT = 14;
 
 const fmt = (v: number) =>
-  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
+  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v);
 
 // Verso clássico vermelho #ff4c4c com estrela dourada e moldura branca (sem letras A/B/C/D)
 function ClassicRedCardBackSvg() {
@@ -155,9 +163,10 @@ export default function IGTPage() {
   };
 
   useEffect(() => {
-    const savedTrials = storage.get<Trial[]>(STORAGE_KEYS.IGT_TRIALS) || [];
-    const savedPools = storage.get<DeckPools>(STORAGE_KEYS.IGT_DECK_INDEXES);
-    const savedBalance = storage.get<number>(STORAGE_KEYS.IGT_BALANCE);
+    const pid = getParticipantId();
+    const savedTrials = getOwnedDraft<Trial[]>(STORAGE_KEYS.IGT_TRIALS, pid) || [];
+    const savedPools = getOwnedDraft<DeckPools>(STORAGE_KEYS.IGT_DECK_INDEXES, pid);
+    const savedBalance = getOwnedDraft<number>(STORAGE_KEYS.IGT_BALANCE, pid);
     const savedGroup = storage.get<number>(STORAGE_KEYS.IGT_GROUP) ?? 0;
     setGroup(savedGroup);
 
@@ -181,9 +190,9 @@ export default function IGTPage() {
     setPhase("saving");
     setApiError("");
     setSavedOffline(false);
+    const id = requireParticipant();
 
     try {
-      const id = requireParticipant();
       await studyApi.saveIGT(id, currentTrials, currentBalance);
       const completeRes = await studyApi.complete(id);
       storage.set(STORAGE_KEYS.GAD7_SUPPORT, Boolean(completeRes.needsSupport));
@@ -195,11 +204,12 @@ export default function IGTPage() {
     } catch (err) {
       if (isNetworkError(err)) {
         enqueuePendingSync({
+          participantId: id,
           type: "igt",
           payload: { trials: currentTrials, finalBalance: currentBalance },
           savedAt: new Date().toISOString(),
         });
-        enqueuePendingSync({ type: "complete", savedAt: new Date().toISOString() });
+        enqueuePendingSync({ participantId: id, type: "complete", savedAt: new Date().toISOString() });
         markStepComplete("igt");
         setSavedOffline(true);
         setPhase("results");
@@ -240,6 +250,7 @@ export default function IGTPage() {
   ) => {
     if (phase !== "choosing" || trials.length >= IGT_TOTAL_TRIALS) return;
 
+    const pid = getParticipantId();
     const responseTime = Date.now() - trialStartTime.current;
     hoverEventsRef.current.forEach((ev) => {
       if (ev.exit_ms === -1) ev.exit_ms = responseTime;
@@ -285,63 +296,62 @@ export default function IGTPage() {
     setPools(newPools);
     setChosenDeck(deckId);
     setPhase("feedback");
-    storage.set(STORAGE_KEYS.IGT_TRIALS, newTrials);
-    storage.set(STORAGE_KEYS.IGT_DECK_INDEXES, newPools);
-    storage.set(STORAGE_KEYS.IGT_BALANCE, newBalance);
+    setOwnedDraft(STORAGE_KEYS.IGT_TRIALS, pid, newTrials);
+    setOwnedDraft(STORAGE_KEYS.IGT_DECK_INDEXES, pid, newPools);
+    setOwnedDraft(STORAGE_KEYS.IGT_BALANCE, pid, newBalance);
   };
 
   if (phase === "instructions") {
     return (
-      <StudyLayout currentStep="igt" substepCurrent={1} substepTotal={2} substepLabel="Instruções" narrow>
-        <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      <StudyLayout currentStep="igt" toolName="Iowa Gambling Task" substepCurrent={1} substepTotal={2} substepLabel="Instruções" narrow>
+        <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
           <div>
             <span className="stage-pill">Bechara et al. (1994)</span>
-            <h1 style={{ fontSize: "1.45rem", fontWeight: 700, margin: "0.65rem 0 0.3rem" }}>
-              Iowa Gambling Task (IGT)
+            <h1 style={{ fontSize: "1.4rem", fontWeight: 700, margin: "0.6rem 0 0.25rem" }}>
+              Jogo das cartas (IGT)
             </h1>
-            <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", margin: 0 }}>
+            <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", margin: 0 }}>
               Respire com calma e leia as regras abaixo antes de virar a primeira carta.
             </p>
           </div>
 
           <div
             style={{
-              padding: "1.1rem",
-              borderRadius: "16px",
+              padding: "1rem",
+              borderRadius: "14px",
               background: "var(--surface-muted)",
               border: "1px solid var(--border)",
-              fontSize: "0.9rem",
-              lineHeight: 1.65,
+              fontSize: "0.88rem",
+              lineHeight: 1.6,
               display: "flex",
               flexDirection: "column",
-              gap: "0.55rem",
+              gap: "0.5rem",
             }}
           >
             <p style={{ margin: 0 }}>
-              Nesta tarefa, você escolherá uma carta por vez entre <strong>quatro baralhos</strong> mostrados na mesa.
+              <strong>1. Escolha um baralho:</strong> toque em qualquer um dos quatro baralhos idênticos (1, 2, 3 ou 4).
             </p>
             <p style={{ margin: 0 }}>
-              Em cada jogada, você ganha um valor fictício em reais, mas algumas cartas também cobram uma{" "}
-              <strong>taxa para o banco</strong>. Após cada escolha, clique em <strong>COLETAR</strong> para avançar.
+              <strong>2. Veja o ganho e a taxa:</strong> toda carta entrega um ganho fictício e algumas cobram taxa para o banco.
             </p>
             <p style={{ margin: 0 }}>
-              Você começa com saldo fictício de <strong>{fmt(IGT_INITIAL_BALANCE)}</strong> e fará{" "}
-              <strong>{IGT_TOTAL_TRIALS} escolhas</strong> no total, em 5 blocos de 20 cartas.
+              <strong>3. Colete para seguir:</strong> você começa com <strong>{fmt(IGT_INITIAL_BALANCE)}</strong> e fará{" "}
+              <strong>{IGT_TOTAL_TRIALS} escolhas</strong> em 5 blocos de 20 cartas.
             </p>
           </div>
 
-          <div className="table-stage" style={{ padding: "1.1rem" }}>
+          <div className="table-stage">
             <div className="decks-grid">
               {deckMapping.map((deckId, idx) => (
                 <div key={deckId} style={{ textAlign: "center" }}>
-                  <div className="card-scene igt-entrance-tile" style={{ animationDelay: `${idx * 75}ms`, maxWidth: "110px" }}>
+                  <div className="card-scene igt-entrance-tile" style={{ animationDelay: `${idx * 65}ms`, maxWidth: "104px" }}>
                     <div className="card-flipper">
                       <div className="card-face">
                         <ClassicRedCardBackSvg />
                       </div>
                     </div>
                   </div>
-                  <div style={{ marginTop: "0.45rem", fontSize: "0.75rem", fontWeight: 700, color: "#cbd5e1" }}>
+                  <div style={{ marginTop: "0.4rem", fontSize: "0.74rem", fontWeight: 700, color: "#cbd5e1" }}>
                     Baralho {idx + 1}
                   </div>
                 </div>
@@ -361,7 +371,7 @@ export default function IGTPage() {
               }}
               className="btn-primary is-ready"
             >
-              Começar tarefa →
+              Iniciar jogo das cartas →
             </button>
           </div>
         </div>
@@ -371,12 +381,12 @@ export default function IGTPage() {
 
   if (phase === "saving") {
     return (
-      <StudyLayout currentStep="igt" narrow lockTheme lockThemeReason="Tema fixado durante o envio">
-        <div className="study-card" style={{ textAlign: "center", padding: "2.5rem 1.5rem" }}>
-          <h2 style={{ fontSize: "1.25rem", fontWeight: 700, margin: "0 0 0.5rem" }}>
+      <StudyLayout currentStep="igt" toolName="IGT" narrow lockTheme lockThemeReason="Tema fixado durante o envio">
+        <div className="study-card" style={{ textAlign: "center", padding: "2.25rem 1.5rem" }}>
+          <h2 style={{ fontSize: "1.2rem", fontWeight: 700, margin: "0 0 0.5rem" }}>
             Registrando suas 100 escolhas...
           </h2>
-          <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", margin: "0 0 1.25rem" }}>
+          <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", margin: "0 0 1.2rem" }}>
             Não feche esta aba enquanto salvamos sua sessão.
           </p>
           {apiError && (
@@ -412,7 +422,7 @@ export default function IGTPage() {
   if (phase === "results") {
     const netDiff = balance - IGT_INITIAL_BALANCE;
     return (
-      <StudyLayout currentStep="igt" substepCurrent={2} substepTotal={2} substepLabel="Jogo concluído" narrow>
+      <StudyLayout currentStep="igt" toolName="IGT" substepCurrent={2} substepTotal={2} substepLabel="Jogo concluído" narrow>
         <div className="victory-stage">
           <VictoryConfettiCanvas />
 
@@ -463,33 +473,33 @@ export default function IGTPage() {
               100 de 100 cartas concluídas
             </span>
 
-            <h1 style={{ fontSize: "1.65rem", fontWeight: 700, margin: "0 0 0.5rem" }}>
+            <h1 style={{ fontSize: "1.6rem", fontWeight: 700, margin: "0 0 0.5rem" }}>
               Tarefa de cartas finalizada!
             </h1>
-            <p style={{ fontSize: "0.92rem", color: "#cbd5e1", maxWidth: "480px", margin: "0 auto 1.3rem", lineHeight: 1.6 }}>
+            <p style={{ fontSize: "0.9rem", color: "#cbd5e1", maxWidth: "480px", margin: "0 auto 1.25rem", lineHeight: 1.55 }}>
               Obrigada por completar os 5 blocos do jogo. Abaixo está o resumo do seu saldo fictício na tarefa.
             </p>
 
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                gap: "0.75rem",
-                maxWidth: "540px",
-                margin: "0 auto 1.4rem",
+                gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
+                gap: "0.7rem",
+                maxWidth: "520px",
+                margin: "0 auto 1.35rem",
               }}
             >
-              <div style={{ padding: "0.85rem", borderRadius: "14px", background: "rgba(255,255,255,0.08)" }}>
+              <div style={{ padding: "0.8rem", borderRadius: "14px", background: "rgba(255,255,255,0.08)" }}>
                 <div style={{ fontSize: "0.72rem", opacity: 0.75 }}>Saldo inicial</div>
-                <div style={{ fontSize: "1.05rem", fontWeight: 700, marginTop: "0.2rem" }}>{fmt(IGT_INITIAL_BALANCE)}</div>
+                <div style={{ fontSize: "1.02rem", fontWeight: 700, marginTop: "0.18rem" }}>{fmt(IGT_INITIAL_BALANCE)}</div>
               </div>
-              <div style={{ padding: "0.85rem", borderRadius: "14px", background: "rgba(255,255,255,0.08)" }}>
+              <div style={{ padding: "0.8rem", borderRadius: "14px", background: "rgba(255,255,255,0.08)" }}>
                 <div style={{ fontSize: "0.72rem", opacity: 0.75 }}>Saldo final fictício</div>
-                <div style={{ fontSize: "1.05rem", fontWeight: 700, marginTop: "0.2rem" }}>{fmt(balance)}</div>
+                <div style={{ fontSize: "1.02rem", fontWeight: 700, marginTop: "0.18rem" }}>{fmt(balance)}</div>
               </div>
-              <div style={{ padding: "0.85rem", borderRadius: "14px", background: "rgba(255,255,255,0.08)" }}>
+              <div style={{ padding: "0.8rem", borderRadius: "14px", background: "rgba(255,255,255,0.08)" }}>
                 <div style={{ fontSize: "0.72rem", opacity: 0.75 }}>Variação</div>
-                <div style={{ fontSize: "1.05rem", fontWeight: 700, marginTop: "0.2rem" }}>
+                <div style={{ fontSize: "1.02rem", fontWeight: 700, marginTop: "0.18rem" }}>
                   {netDiff >= 0 ? `+ ${fmt(netDiff)}` : fmt(netDiff)}
                 </div>
               </div>
@@ -499,8 +509,8 @@ export default function IGTPage() {
               <div
                 style={{
                   maxWidth: "520px",
-                  margin: "0 auto 1.2rem",
-                  padding: "0.8rem 1rem",
+                  margin: "0 auto 1.1rem",
+                  padding: "0.75rem 1rem",
                   borderRadius: "12px",
                   background: "rgba(245, 158, 11, 0.22)",
                   border: "1px solid rgba(251, 191, 36, 0.5)",
@@ -516,7 +526,7 @@ export default function IGTPage() {
               type="button"
               onClick={() => navigate("/conclusao")}
               className="btn-primary is-ready"
-              style={{ padding: "0.95rem 1.8rem" }}
+              style={{ padding: "0.9rem 1.8rem" }}
             >
               Ir para o encerramento →
             </button>
@@ -528,74 +538,85 @@ export default function IGTPage() {
 
   const netFromStart = balance - IGT_INITIAL_BALANCE;
   const trialInBlock = trials.length === 0 ? 0 : ((trials.length - 1) % 20) + 1;
+  const balancePct = Math.max(8, Math.min(96, Math.round((balance / (IGT_INITIAL_BALANCE * 2)) * 100)));
+  const blockPct = Math.max(5, Math.round((trialInBlock / 20) * 100));
 
   return (
     <StudyLayout
       currentStep="igt"
+      toolName="IGT"
       substepCurrent={currentBlock}
       substepTotal={5}
-      substepLabel={`Bloco ${currentBlock}`}
+      substepLabel="Bloco"
       lockTheme
       lockThemeReason="Tema fixado durante o jogo de cartas"
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-        <div className="metrics-grid">
-          <div className="metric-card">
-            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>
-              Saldo fictício
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+        <div className="igt-metrics-compact">
+          <div className="igt-metric-box">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
+              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 600 }}>Saldo fictício</span>
+              <span
+                style={{
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  padding: "0.15rem 0.5rem",
+                  borderRadius: "999px",
+                  background: netFromStart >= 0 ? "var(--ready-soft)" : "var(--danger-soft)",
+                  color: netFromStart >= 0 ? "var(--ready)" : "var(--danger)",
+                }}
+              >
+                {netFromStart >= 0 ? `+ ${fmt(netFromStart)}` : fmt(netFromStart)}
+              </span>
             </div>
-            <div
-              style={{
-                fontSize: "1.35rem",
-                fontWeight: 700,
-                marginTop: "0.2rem",
-                color: balance >= IGT_INITIAL_BALANCE ? "var(--ready)" : "var(--danger)",
-              }}
-            >
-              {fmt(balance)}
-            </div>
-          </div>
-
-          <div className="metric-card">
-            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>
-              Jogadas
-            </div>
-            <div style={{ fontSize: "1.35rem", fontWeight: 700, marginTop: "0.2rem" }}>
-              {trials.length} / {IGT_TOTAL_TRIALS}
-            </div>
-          </div>
-
-          <div className="metric-card">
-            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>
-              Bloco atual
-            </div>
-            <div style={{ fontSize: "1.35rem", fontWeight: 700, marginTop: "0.2rem" }}>
-              {currentBlock} / 5 ({trialInBlock}/20)
+            <div style={{ fontSize: "1.2rem", fontWeight: 700, margin: "0.2rem 0 0.35rem" }}>{fmt(balance)}</div>
+            <div style={{ height: "5px", borderRadius: "999px", background: "var(--border)", overflow: "hidden" }}>
+              <div
+                style={{
+                  width: `${balancePct}%`,
+                  height: "100%",
+                  borderRadius: "999px",
+                  background: balance >= IGT_INITIAL_BALANCE ? "var(--ready)" : "var(--danger)",
+                  transition: "width 0.25s ease",
+                }}
+              />
             </div>
           </div>
 
-          <div className="metric-card">
-            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>
-              Saldo líquido
+          <div className="igt-metric-box">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
+              <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 600 }}>
+                Bloco {currentBlock} de 5
+              </span>
+              <span
+                style={{
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  padding: "0.15rem 0.5rem",
+                  borderRadius: "999px",
+                  background: "var(--primary-soft)",
+                  color: "var(--primary-strong)",
+                }}
+              >
+                {trials.length} / {IGT_TOTAL_TRIALS}
+              </span>
             </div>
-            <div style={{ fontSize: "1.35rem", fontWeight: 700, marginTop: "0.2rem" }}>
-              {netFromStart >= 0 ? `+ ${fmt(netFromStart)}` : fmt(netFromStart)}
+            <div style={{ fontSize: "1.2rem", fontWeight: 700, margin: "0.2rem 0 0.35rem" }}>{trialInBlock} de 20</div>
+            <div style={{ height: "5px", borderRadius: "999px", background: "var(--border)", overflow: "hidden" }}>
+              <div
+                style={{
+                  width: `${blockPct}%`,
+                  height: "100%",
+                  borderRadius: "999px",
+                  background: "var(--primary)",
+                  transition: "width 0.25s ease",
+                }}
+              />
             </div>
           </div>
         </div>
 
         <div className="table-stage">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
-            <span style={{ fontSize: "0.86rem", fontWeight: 600, color: "#d1fae5" }}>
-              {phase === "choosing"
-                ? "Escolha uma carta de um dos quatro baralhos:"
-                : "Veja o resultado da carta e clique em COLETAR:"}
-            </span>
-            <span style={{ fontSize: "0.78rem", color: "#a7f3d0", fontWeight: 600 }}>
-              Progresso: {Math.round((trials.length / IGT_TOTAL_TRIALS) * 100)}%
-            </span>
-          </div>
-
           <div className="decks-grid">
             {deckMapping.map((deckId, posIdx) => {
               const isChosen = phase === "feedback" && chosenDeck === deckId;
@@ -609,9 +630,9 @@ export default function IGTPage() {
                     display: "flex",
                     flexDirection: "column",
                     alignItems: "center",
-                    gap: "0.55rem",
+                    gap: "0.35rem",
                     opacity: isOther ? 0.35 : 1,
-                    transition: "opacity 0.25s ease",
+                    transition: "opacity 0.22s ease",
                   }}
                 >
                   <button
@@ -635,7 +656,7 @@ export default function IGTPage() {
                   >
                     <div
                       className="card-scene igt-entrance-tile"
-                      style={{ animationDelay: `${posIdx * 55}ms` }}
+                      style={{ animationDelay: `${posIdx * 45}ms` }}
                     >
                       <div className={`card-flipper ${isChosen ? "is-flipped" : ""}`}>
                         <div className="card-face">
@@ -643,49 +664,49 @@ export default function IGTPage() {
                         </div>
 
                         <div className="card-face card-face-front">
-                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.72rem", fontWeight: 700, color: "#64748b" }}>
-                            <span>Baralho {posIdx + 1}</span>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.66rem", fontWeight: 700, color: "#64748b" }}>
+                            <span>B{posIdx + 1}</span>
                             <span>#{lastTrial?.trial_number}</span>
                           </div>
 
                           <div style={{ textAlign: "center" }}>
-                            <div style={{ fontSize: "1.1rem", fontWeight: 700, color: "#15803d" }}>
-                              + R$ {lastTrial?.gain ?? 0}
+                            <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "#15803d" }}>
+                              +{lastTrial?.gain ?? 0}
                             </div>
                             <div
                               style={{
-                                marginTop: "0.35rem",
-                                fontSize: "0.95rem",
+                                marginTop: "0.15rem",
+                                fontSize: "0.8rem",
                                 fontWeight: 700,
-                                color: lastTrial && lastTrial.loss > 0 ? "#dc2626" : "#64748b",
+                                color: lastTrial && lastTrial.loss > 0 ? "#b81d24" : "#64748b",
                               }}
                             >
-                              {lastTrial && lastTrial.loss > 0 ? `- R$ ${lastTrial.loss}` : "Sem taxa"}
+                              {lastTrial && lastTrial.loss > 0 ? `-${lastTrial.loss}` : "R$0"}
                             </div>
                           </div>
 
                           <div
                             style={{
                               textAlign: "center",
-                              fontSize: "0.78rem",
+                              fontSize: "0.68rem",
                               fontWeight: 700,
-                              padding: "0.3rem 0.45rem",
-                              borderRadius: "8px",
+                              padding: "0.18rem 0.25rem",
+                              borderRadius: "6px",
                               background:
                                 lastTrial && lastTrial.net_gain >= 0
-                                  ? "rgba(22, 163, 74, 0.14)"
-                                  : "rgba(220, 38, 38, 0.14)",
-                              color: lastTrial && lastTrial.net_gain >= 0 ? "#15803d" : "#dc2626",
+                                  ? "rgba(21, 128, 61, 0.14)"
+                                  : "rgba(184, 29, 36, 0.14)",
+                              color: lastTrial && lastTrial.net_gain >= 0 ? "#15803d" : "#b81d24",
                             }}
                           >
-                            Líquido: {lastTrial ? fmt(lastTrial.net_gain) : ""}
+                            {lastTrial ? fmt(lastTrial.net_gain) : ""}
                           </div>
                         </div>
                       </div>
                     </div>
                   </button>
 
-                  <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "#e2e8f0" }}>
+                  <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#e2e8f0" }}>
                     Baralho {posIdx + 1}
                   </span>
                 </div>
@@ -694,46 +715,49 @@ export default function IGTPage() {
           </div>
         </div>
 
-        {phase === "feedback" && lastTrial && (
-          <div className="study-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", alignItems: "center" }}>
-              <div>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)" }}>Ganho</div>
-                <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--ready)" }}>
+        <div className="igt-feedback-bar">
+          {phase === "feedback" && lastTrial ? (
+            <>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "0.84rem", fontWeight: 700 }}>
+                  Baralho {lastTrial.deck_position} · Saldo da jogada: {fmt(lastTrial.net_gain)}
+                </span>
+                <span
+                  style={{
+                    padding: "0.28rem 0.72rem",
+                    borderRadius: "999px",
+                    background: "var(--ready-soft)",
+                    color: "var(--ready)",
+                    fontWeight: 700,
+                    fontSize: "0.86rem",
+                  }}
+                >
                   + {fmt(lastTrial.gain)}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)" }}>Taxa</div>
-                <div
+                </span>
+                <span
                   style={{
-                    fontSize: "1.15rem",
-                    fontWeight: 700,
+                    padding: "0.28rem 0.72rem",
+                    borderRadius: "999px",
+                    background: lastTrial.loss > 0 ? "var(--danger-soft)" : "var(--surface-muted)",
                     color: lastTrial.loss > 0 ? "var(--danger)" : "var(--text-muted)",
-                  }}
-                >
-                  {lastTrial.loss > 0 ? `- ${fmt(lastTrial.loss)}` : "R$ 0,00"}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)" }}>Resultado</div>
-                <div
-                  style={{
-                    fontSize: "1.15rem",
                     fontWeight: 700,
-                    color: lastTrial.net_gain >= 0 ? "var(--ready)" : "var(--danger)",
+                    fontSize: "0.86rem",
                   }}
                 >
-                  {lastTrial.net_gain >= 0 ? `+ ${fmt(lastTrial.net_gain)}` : fmt(lastTrial.net_gain)}
-                </div>
+                  {lastTrial.loss > 0 ? `Taxa - ${fmt(lastTrial.loss)}` : "Sem taxa"}
+                </span>
               </div>
-            </div>
 
-            <button type="button" onClick={collect} className="btn-primary is-ready" style={{ minWidth: "200px" }}>
-              {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo →" : "COLETAR E CONTINUAR →"}
-            </button>
-          </div>
-        )}
+              <button type="button" onClick={collect} className="btn-primary is-ready igt-collect-btn">
+                {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo" : "Coletar e continuar"}
+              </button>
+            </>
+          ) : (
+            <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-muted)", fontWeight: 600 }}>
+              Toque em um dos 4 baralhos acima para virar uma carta.
+            </p>
+          )}
+        </div>
       </div>
     </StudyLayout>
   );

@@ -4,22 +4,31 @@ import { PaginatedScaleShell } from "../../components/PaginatedScaleShell";
 import { GAD7_ITEMS, GAD7_SCALE } from "../../data/instruments";
 import { studyApi } from "../../utils/api";
 import { enqueuePendingSync, isNetworkError } from "../../utils/pendingSync";
-import { markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
+import {
+  getOwnedDraft,
+  getParticipantId,
+  markStepComplete,
+  requireParticipant,
+  setOwnedDraft,
+  STORAGE_KEYS,
+  storage,
+} from "../../utils/storage";
 
 const GAD7_PAGES: [number, number][] = [[0, 7]];
 
 export default function GAD7Page() {
   const navigate = useNavigate();
   const [responses, setResponses] = useState<Record<string, number>>(
-    () => storage.get<Record<string, number>>(STORAGE_KEYS.GAD7) || {}
+    () => getOwnedDraft<Record<string, number>>(STORAGE_KEYS.GAD7, getParticipantId()) || {}
   );
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
 
   const handleSelect = (itemNum: number, value: number) => {
+    const pid = getParticipantId();
     setResponses((prev) => {
       const next = { ...prev, [`item_${itemNum}`]: value };
-      storage.set(STORAGE_KEYS.GAD7, next);
+      setOwnedDraft(STORAGE_KEYS.GAD7, pid, next);
       return next;
     });
   };
@@ -27,9 +36,9 @@ export default function GAD7Page() {
   const handleSubmit = async () => {
     setLoading(true);
     setApiError("");
+    const id = requireParticipant();
     const localTotal = Object.values(responses).reduce((acc, v) => acc + Number(v || 0), 0);
     try {
-      const id = requireParticipant();
       const res = await studyApi.saveGAD7(id, responses);
       storage.set(STORAGE_KEYS.GAD7_SUPPORT, Boolean(res.needs_support));
       markStepComplete("gad7");
@@ -38,7 +47,7 @@ export default function GAD7Page() {
     } catch (err) {
       if (isNetworkError(err)) {
         storage.set(STORAGE_KEYS.GAD7_SUPPORT, localTotal >= 10);
-        enqueuePendingSync({ type: "gad7", payload: responses, savedAt: new Date().toISOString() });
+        enqueuePendingSync({ participantId: id, type: "gad7", payload: responses, savedAt: new Date().toISOString() });
         markStepComplete("gad7");
         navigate("/gse");
       } else {
@@ -52,6 +61,7 @@ export default function GAD7Page() {
   return (
     <PaginatedScaleShell
       stepKey="gad7"
+      toolName="GAD-7"
       title="Transtorno de Ansiedade Generalizada (GAD-7)"
       citation="Spitzer et al. (2006) · Adaptação brasileira: Moreno et al. (2016)"
       instructions={

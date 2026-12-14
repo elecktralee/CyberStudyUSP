@@ -4,7 +4,15 @@ import { PaginatedScaleShell } from "../../components/PaginatedScaleShell";
 import { CSS33_ITEMS, CSS33_SCALE } from "../../data/instruments";
 import { studyApi } from "../../utils/api";
 import { enqueuePendingSync, isNetworkError } from "../../utils/pendingSync";
-import { markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
+import {
+  getOwnedDraft,
+  getParticipantId,
+  markStepComplete,
+  requireParticipant,
+  setOwnedDraft,
+  STORAGE_KEYS,
+  storage,
+} from "../../utils/storage";
 
 const CSS33_PAGES: [number, number][] = [
   [0, 5],
@@ -19,15 +27,16 @@ const CSS33_PAGES: [number, number][] = [
 export default function CSS33Page() {
   const navigate = useNavigate();
   const [responses, setResponses] = useState<Record<string, number>>(
-    () => storage.get<Record<string, number>>(STORAGE_KEYS.CSS33) || {}
+    () => getOwnedDraft<Record<string, number>>(STORAGE_KEYS.CSS33, getParticipantId()) || {}
   );
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
 
   const handleSelect = (itemNum: number, value: number) => {
+    const pid = getParticipantId();
     setResponses((prev) => {
       const next = { ...prev, [`item_${itemNum}`]: value };
-      storage.set(STORAGE_KEYS.CSS33, next);
+      setOwnedDraft(STORAGE_KEYS.CSS33, pid, next);
       return next;
     });
   };
@@ -35,15 +44,15 @@ export default function CSS33Page() {
   const handleSubmit = async () => {
     setLoading(true);
     setApiError("");
+    const id = requireParticipant();
     try {
-      const id = requireParticipant();
       await studyApi.saveCSS33(id, responses);
       markStepComplete("css33");
       storage.remove(STORAGE_KEYS.CSS33);
       navigate("/gad7");
     } catch (err) {
       if (isNetworkError(err)) {
-        enqueuePendingSync({ type: "css33", payload: responses, savedAt: new Date().toISOString() });
+        enqueuePendingSync({ participantId: id, type: "css33", payload: responses, savedAt: new Date().toISOString() });
         markStepComplete("css33");
         navigate("/gad7");
       } else {
@@ -57,6 +66,7 @@ export default function CSS33Page() {
   return (
     <PaginatedScaleShell
       stepKey="css33"
+      toolName="CSS-33"
       title="Escala de Severidade da Cybercondria (CSS-33)"
       citation="da Silva et al. (2016) · Trends in Psychiatry and Psychotherapy"
       instructions={
