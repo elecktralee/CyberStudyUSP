@@ -54,8 +54,6 @@ export function PaginatedScaleShell({
 }: PaginatedScaleShellProps) {
   const [pageIdx, setPageIdx] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
-  const [showMap, setShowMap] = useState(false);
-  const [mapFilter, setMapFilter] = useState<"all" | "missing">("all");
   const [reverseNextItem, setReverseNextItem] = useState<number | null>(null);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
   const itemRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -179,20 +177,6 @@ export function PaginatedScaleShell({
     }
   };
 
-  const jumpToItem = (itemNum: number) => {
-    openForEdit(String(itemNum));
-    const targetPage = findPageForItem(itemNum);
-    setPageIdx(targetPage);
-    setShowMap(false);
-    window.setTimeout(() => {
-      itemRefs.current[itemNum]?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 80);
-  };
-
-  const mapIndices = items
-    .map((_, i) => i + 1)
-    .filter((num) => (mapFilter === "missing" ? !(`item_${num}` in responses) : true));
-
   const scrollButtonTitle = pausedByManualScroll
     ? "Rolagem pausada · tocar para retomar"
     : autoScroll
@@ -268,15 +252,6 @@ export function PaginatedScaleShell({
                 }}
               />
             </div>
-
-            <button
-              type="button"
-              onClick={() => setShowMap((v) => !v)}
-              className="btn-secondary-pill"
-              style={{ width: "100%", marginTop: "0.75rem", padding: "0.48rem 0.75rem", fontSize: "0.78rem" }}
-            >
-              Mapa de respostas ({totalItems - answeredCount} restante{totalItems - answeredCount === 1 ? "" : "s"})
-            </button>
           </div>
         </aside>
 
@@ -322,45 +297,6 @@ export function PaginatedScaleShell({
               {instructions}
             </div>
           </div>
-
-          {showMap && (
-            <div className="study-card" style={{ borderColor: "var(--primary)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>Mapa de respostas · {title}</div>
-                <div style={{ display: "flex", gap: "0.4rem" }}>
-                  <button
-                    type="button"
-                    onClick={() => setMapFilter("all")}
-                    className={`map-pill ${mapFilter === "all" ? "is-done" : ""}`}
-                  >
-                    Todos ({totalItems})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMapFilter("missing")}
-                    className={`map-pill ${mapFilter === "missing" ? "is-missing" : ""}`}
-                  >
-                    Faltam ({totalItems - answeredCount})
-                  </button>
-                </div>
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                {mapIndices.map((num) => {
-                  const done = `item_${num}` in responses;
-                  return (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => jumpToItem(num)}
-                      className={`map-pill ${done ? "is-done" : "is-missing"}`}
-                    >
-                      #{num} {done ? "✓" : "•"}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {currentSlice.map(({ itemNum, text }) => {
             const key = `item_${itemNum}`;
@@ -507,18 +443,10 @@ export function PaginatedScaleShell({
               )}
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
               <span>
                 {answeredCount}/{totalItems} itens respondidos nesta escala
               </span>
-              <button
-                type="button"
-                onClick={() => setShowMap((v) => !v)}
-                className="inline-link"
-                style={{ fontSize: "0.8rem" }}
-              >
-                {showMap ? "Fechar mapa de respostas" : "Ver mapa de respostas"}
-              </button>
             </div>
           </div>
         </div>

@@ -55,7 +55,7 @@ export function Lista({ itens }: { itens: string[]; cor?: "indigo" | "amber" }) 
 
 export function Contatos({ mostrarOrientador = true }: { mostrarOrientador?: boolean }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "0.85rem" }}>
+    <div className="tcle-contacts" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "0.85rem" }}>
       <div
         style={{
           background: "var(--surface-muted)",
@@ -122,7 +122,7 @@ export function BotaoBaixarPDF({
 }) {
   if (onPrint) {
     return (
-      <button type="button" onClick={onPrint} className="btn-secondary-pill no-print" style={{ fontSize: "0.8rem" }}>
+      <button type="button" onClick={onPrint} className="btn-secondary-pill no-print" style={{ fontSize: "0.8rem", justifyContent: "center" }}>
         Imprimir ou salvar Termo em PDF
       </button>
     );
