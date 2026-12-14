@@ -1,4 +1,4 @@
-// Utilitários de armazenamento local para continuidade da sessão
+// Utilitários de armazenamento local isolados por participante
 
 export const storage = {
   get: <T>(key: string): T | null => {
@@ -52,6 +52,37 @@ export const STORAGE_KEYS = {
   THEME: "cs_theme",
 };
 
+interface ScopedEnvelope<T> {
+  ownerId: string;
+  data: T;
+}
+
+/**
+ * Grava rascunho vinculado ao participantId atual, impedindo que outra pessoa
+ * usando o mesmo celular herde respostas ou código de uma sessão diferente.
+ */
+export function setOwnedDraft<T>(key: string, participantId: string | null, data: T): boolean {
+  if (!participantId) return false;
+  const envelope: ScopedEnvelope<T> = { ownerId: participantId, data };
+  return storage.set(key, envelope);
+}
+
+/**
+ * Lê o rascunho somente se pertencer ao participantId informado.
+ * Caso encontre envelope de outro participante ou formato antigo sem dono quando já há ID novo, ignora.
+ */
+export function getOwnedDraft<T>(key: string, participantId: string | null): T | null {
+  if (!participantId) return null;
+  const raw = storage.get<ScopedEnvelope<T> | T>(key);
+  if (raw === null || raw === undefined) return null;
+
+  if (typeof raw === "object" && raw !== null && "ownerId" in raw && "data" in raw) {
+    const env = raw as ScopedEnvelope<T>;
+    return env.ownerId === participantId ? env.data : null;
+  }
+  return null;
+}
+
 export function getParticipantId(): string | null {
   return storage.get<string>(STORAGE_KEYS.PARTICIPANT_ID);
 }
@@ -77,10 +108,31 @@ export function isStepComplete(step: string): boolean {
   return steps.includes(step);
 }
 
-export function clearStudyData() {
+/**
+ * Retorna a rota da próxima etapa pendente para uma sessão ativa neste aparelho.
+ */
+export function getNextPendingRoute(): string | null {
+  const id = getParticipantId();
+  if (!id) return null;
+  const completed = storage.get<string[]>(STORAGE_KEYS.COMPLETED_STEPS) || [];
+  if (!completed.includes("tcle")) return "/tcle";
+  if (!completed.includes("socio")) return "/sociodemografico";
+  if (!completed.includes("css33")) return "/css33";
+  if (!completed.includes("gad7")) return "/gad7";
+  if (!completed.includes("gse")) return "/gse";
+  if (!completed.includes("igt")) return "/igt";
+  return null;
+}
+
+/**
+ * Limpa rascunhos e dados da sessão atual.
+ * Ao iniciar novo participante (preservePendingQueue = true), preserva apenas
+ * fila offline de sessões anteriores já vinculadas ao participantId original.
+ */
+export function clearStudyData(preservePendingQueue = false) {
   Object.values(STORAGE_KEYS).forEach((k) => {
-    if (k !== STORAGE_KEYS.ADMIN_TOKEN && k !== STORAGE_KEYS.THEME) {
-      storage.remove(k);
-    }
+    if (k === STORAGE_KEYS.ADMIN_TOKEN || k === STORAGE_KEYS.THEME) return;
+    if (preservePendingQueue && k === STORAGE_KEYS.PENDING_SYNC) return;
+    storage.remove(k);
   });
 }

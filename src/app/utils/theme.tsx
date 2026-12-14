@@ -82,40 +82,47 @@ export function useStudyTheme() {
 interface ThemeToggleButtonProps {
   disabled?: boolean;
   disabledReason?: string;
+  compact?: boolean;
 }
 
-export function ThemeToggleButton({ disabled = false, disabledReason }: ThemeToggleButtonProps) {
+export function ThemeToggleButton({
+  disabled = false,
+  disabledReason,
+  compact = true,
+}: ThemeToggleButtonProps) {
   const { theme, toggleTheme } = useStudyTheme();
   const isDark = theme === "escuro";
 
   return (
     <button
       type="button"
-      className={`theme-toggle-btn ${disabled ? "is-locked" : ""}`}
+      className={`theme-icon-btn ${disabled ? "is-locked" : ""}`}
       onClick={(e) => {
         if (!disabled) toggleTheme(e.currentTarget);
       }}
       disabled={disabled}
       aria-label={isDark ? "Mudar para modo claro" : "Mudar para modo escuro"}
+      aria-pressed={isDark}
       title={
         disabled
           ? disabledReason || "Tema fixado durante esta etapa"
           : isDark
-          ? "Mudar para modo claro"
-          : "Mudar para modo escuro"
+          ? "Alternar para tema claro"
+          : "Alternar para tema escuro"
       }
     >
       {isDark ? (
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4" />
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
         </svg>
       ) : (
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          <path d="M19 3v4M21 5h-4" />
         </svg>
       )}
-      <span className="theme-toggle-label">{isDark ? "Claro" : "Escuro"}</span>
+      {!compact && <span className="theme-toggle-label">{isDark ? "Claro" : "Escuro"}</span>}
     </button>
   );
 }

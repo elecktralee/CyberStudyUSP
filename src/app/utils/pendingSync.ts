@@ -1,17 +1,18 @@
 import { studyApi } from "./api";
-import { storage, STORAGE_KEYS } from "./storage";
+import { getOwnedDraft, getParticipantId, storage, STORAGE_KEYS } from "./storage";
 
 export type PendingSyncItem =
-  | { type: "sociodemographic"; payload: Record<string, unknown>; savedAt: string }
-  | { type: "css33"; payload: Record<string, number>; savedAt: string }
-  | { type: "gad7"; payload: Record<string, number>; savedAt: string }
-  | { type: "gse"; payload: Record<string, number>; savedAt: string }
+  | { participantId: string; type: "sociodemographic"; payload: Record<string, unknown>; savedAt: string }
+  | { participantId: string; type: "css33"; payload: Record<string, number>; savedAt: string }
+  | { participantId: string; type: "gad7"; payload: Record<string, number>; savedAt: string }
+  | { participantId: string; type: "gse"; payload: Record<string, number>; savedAt: string }
   | {
+      participantId: string;
       type: "igt";
       payload: { trials: unknown[]; finalBalance: number };
       savedAt: string;
     }
-  | { type: "complete"; savedAt: string };
+  | { participantId: string; type: "complete"; savedAt: string };
 
 const STEP_ORDER: Record<PendingSyncItem["type"], number> = {
   sociodemographic: 1,
@@ -37,23 +38,34 @@ export function isNetworkError(err: unknown): boolean {
   );
 }
 
-export function getPendingSync(): PendingSyncItem[] {
-  const list = storage.get<PendingSyncItem[]>(STORAGE_KEYS.PENDING_SYNC);
-  return Array.isArray(list) ? list : [];
+export function getPendingSync(onlyParticipantId?: string | null): PendingSyncItem[] {
+  const raw = storage.get<PendingSyncItem[]>(STORAGE_KEYS.PENDING_SYNC);
+  if (!Array.isArray(raw)) return [];
+  const pid = onlyParticipantId ?? getParticipantId();
+  if (!pid) return raw;
+  return raw.filter((entry) => !entry.participantId || entry.participantId === pid);
 }
 
-export function hasPendingSync(): boolean {
-  return getPendingSync().length > 0;
+export function hasPendingSync(onlyParticipantId?: string | null): boolean {
+  return getPendingSync(onlyParticipantId).length > 0;
 }
 
 export function enqueuePendingSync(item: PendingSyncItem): void {
-  const existing = getPendingSync().filter((entry) => entry.type !== item.type);
+  const all = storage.get<PendingSyncItem[]>(STORAGE_KEYS.PENDING_SYNC);
+  const existing = Array.isArray(all)
+    ? all.filter((entry) => !(entry.participantId === item.participantId && entry.type === item.type))
+    : [];
   const next = [...existing, item].sort((a, b) => STEP_ORDER[a.type] - STEP_ORDER[b.type]);
   storage.set(STORAGE_KEYS.PENDING_SYNC, next);
 }
 
-export function clearPendingSyncType(type: PendingSyncItem["type"]): void {
-  const remaining = getPendingSync().filter((entry) => entry.type !== type);
+export function clearPendingSyncType(type: PendingSyncItem["type"], participantId?: string | null): void {
+  const raw = storage.get<PendingSyncItem[]>(STORAGE_KEYS.PENDING_SYNC);
+  if (!Array.isArray(raw)) return;
+  const pid = participantId ?? getParticipantId();
+  const remaining = raw.filter(
+    (entry) => !(entry.type === type && (!pid || !entry.participantId || entry.participantId === pid))
+  );
   if (remaining.length === 0) {
     storage.remove(STORAGE_KEYS.PENDING_SYNC);
   } else {
@@ -64,7 +76,7 @@ export function clearPendingSyncType(type: PendingSyncItem["type"]): void {
 export async function flushPendingSync(
   participantId: string
 ): Promise<{ synced: number; remaining: number; lastError?: string }> {
-  const items = getPendingSync().sort((a, b) => STEP_ORDER[a.type] - STEP_ORDER[b.type]);
+  const items = getPendingSync(participantId).sort((a, b) => STEP_ORDER[a.type] - STEP_ORDER[b.type]);
   let synced = 0;
 
   for (let i = 0; i < items.length; i += 1) {
@@ -85,11 +97,11 @@ export async function flushPendingSync(
         const res = await studyApi.complete(participantId);
         storage.set(STORAGE_KEYS.GAD7_SUPPORT, Boolean(res.needsSupport));
       }
-      clearPendingSyncType(item.type);
+      clearPendingSyncType(item.type, participantId);
       synced += 1;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Erro ao sincronizar etapa pendente";
-      return { synced, remaining: getPendingSync().length, lastError: msg };
+      return { synced, remaining: getPendingSync(participantId).length, lastError: msg };
     }
   }
 
@@ -97,19 +109,20 @@ export async function flushPendingSync(
 }
 
 export function buildAnonymousBackupJson(personalCode?: string | null): string {
+  const pid = getParticipantId();
   const payload = {
     schema: "cybercondria_local_backup_v1",
     exported_at: new Date().toISOString(),
-    participant_id: storage.get<string>(STORAGE_KEYS.PARTICIPANT_ID),
+    participant_id: pid,
     personal_code: personalCode ?? storage.get<string>(STORAGE_KEYS.PERSONAL_CODE),
     igt_group: storage.get<number>(STORAGE_KEYS.IGT_GROUP),
-    sociodemographic: storage.get<Record<string, unknown>>(STORAGE_KEYS.SOCIO),
-    css33: storage.get<Record<string, number>>(STORAGE_KEYS.CSS33),
-    gad7: storage.get<Record<string, number>>(STORAGE_KEYS.GAD7),
-    gse: storage.get<Record<string, number>>(STORAGE_KEYS.GSE),
-    igt_trials: storage.get<unknown[]>(STORAGE_KEYS.IGT_TRIALS),
-    igt_balance: storage.get<number>(STORAGE_KEYS.IGT_BALANCE),
-    pending_sync: getPendingSync(),
+    sociodemographic: getOwnedDraft<Record<string, unknown>>(STORAGE_KEYS.SOCIO, pid),
+    css33: getOwnedDraft<Record<string, number>>(STORAGE_KEYS.CSS33, pid),
+    gad7: getOwnedDraft<Record<string, number>>(STORAGE_KEYS.GAD7, pid),
+    gse: getOwnedDraft<Record<string, number>>(STORAGE_KEYS.GSE, pid),
+    igt_trials: getOwnedDraft<unknown[]>(STORAGE_KEYS.IGT_TRIALS, pid),
+    igt_balance: getOwnedDraft<number>(STORAGE_KEYS.IGT_BALANCE, pid),
+    pending_sync: getPendingSync(pid),
   };
   return JSON.stringify(payload, null, 2);
 }
