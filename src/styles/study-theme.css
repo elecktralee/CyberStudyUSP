@@ -415,6 +415,7 @@
 .ibro-hero-grid {
   position: relative;
   z-index: 2;
+  width: 100%;
   max-width: 1040px;
   margin: 0 auto;
   display: grid;
@@ -426,6 +427,7 @@
 .ibro-hero-top-actions {
   position: relative;
   z-index: 3;
+  width: 100%;
   max-width: 1040px;
   margin: 0 auto 1.25rem;
   display: flex;
@@ -485,6 +487,7 @@
 }
 
 .overlap-wrap {
+  width: 100%;
   max-width: 1040px;
   margin: -3.1rem auto 0;
   padding: 0 1.25rem;
@@ -550,6 +553,7 @@
 }
 
 .ibro-why-inner {
+  width: 100%;
   max-width: 1040px;
   margin: 0 auto;
   display: grid;
@@ -578,6 +582,7 @@
 }
 
 .ibro-section {
+  width: 100%;
   max-width: 1040px;
   margin: 0 auto;
   padding: 2.25rem 1.25rem 0;
@@ -618,12 +623,12 @@
   min-width: 0;
 }
 
-.step-tile > div {
+.step-tile > div:not(.tile-illus) {
   min-width: 0;
   width: 100%;
 }
 
-.tile-illus {
+.step-tile > .tile-illus {
   width: 80px;
   color: var(--text);
 }
@@ -788,6 +793,7 @@
 }
 
 .ibro-footer-inner {
+  width: 100%;
   max-width: 1040px;
   margin: 0 auto;
   display: flex;
@@ -838,7 +844,7 @@
     border-radius: 14px;
   }
 
-  .tile-illus {
+  .step-tile > .tile-illus {
     width: 44px;
   }
 
