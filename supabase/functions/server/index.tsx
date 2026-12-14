@@ -647,10 +647,10 @@ app.get("/make-server-ba772e44/admin/metrics", async (c) => {
     const durations = participants.filter(p => p.duration_minutes != null).map(p => p.duration_minutes as number);
     const avgDuration = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
 
-    const validParticipantIds = new Set(participants.map(p => p.participant_id));
+    const completedIds = new Set(participants.filter(p => p.status === "completed").map(p => p.participant_id));
     const shareByParticipant = new Map<string, any>();
     shares.forEach(s => {
-      if (s?.participant_id && validParticipantIds.has(s.participant_id)) {
+      if (s?.participant_id && completedIds.has(s.participant_id)) {
         shareByParticipant.set(s.participant_id, s);
       }
     });
@@ -912,7 +912,7 @@ app.get("/make-server-ba772e44/admin/analytics", async (c) => {
       internetHours,
       ageGroups,
       correlationData,
-      ageGroupOrder:       ["18-25", "26-34", "35-44", "45-54", "55+"],
+      ageGroupOrder:       [...(ageGroups["<18"] ? ["<18"] : []), "18-25", "26-34", "35-44", "45-54", "55+"],
       internetHoursOrder:  ["Menos de 1 hora", "1-3 horas", "3-6 horas", "6-9 horas", "Mais de 9 horas"],
       healthSearchOrder:   ["Raramente", "Às vezes", "Frequentemente", "Sempre"],
     });
