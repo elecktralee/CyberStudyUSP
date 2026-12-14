@@ -1,0 +1,863 @@
+import { Hono } from "npm:hono";
+import { cors } from "npm:hono/cors";
+import { logger } from "npm:hono/logger";
+import * as kv from "./kv_store.tsx";
+import { createClient } from "jsr:@supabase/supabase-js@2.49.8";
+
+const app = new Hono();
+
+app.use("*", logger(console.log));
+app.use("/*", cors({
+  origin: "*",
+  allowHeaders: ["Content-Type", "Authorization", "x-admin-token"],
+  allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  exposeHeaders: ["Content-Length"],
+  maxAge: 600,
+}));
+
+// ─── ADMIN AUTH ───────────────────────────────────────────────────────────────
+// Usuário e senha vêm obrigatoriamente dos segredos da função
+// (Supabase → Edge Functions → Secrets: ADMIN_USERNAME e ADMIN_PASSWORD).
+// Sem ambos configurados, nenhum login administrativo é aceito.
+const ADMIN_USERNAME = Deno.env.get("ADMIN_USERNAME") || "";
+const ADMIN_PASSWORD = Deno.env.get("ADMIN_PASSWORD") || "";
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const enc = new TextEncoder();
+async function hmac(data: string): Promise<string> {
+  const keyMaterial = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "") + "|" + ADMIN_PASSWORD;
+  const key = await crypto.subtle.importKey("raw", enc.encode(keyMaterial), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
+  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+async function issueToken(): Promise<string> {
+  const exp = String(Date.now() + TOKEN_TTL_MS);
+  return `${exp}.${await hmac(exp)}`;
+}
+async function validToken(token: string | undefined): Promise<boolean> {
+  if (!token || !ADMIN_USERNAME || !ADMIN_PASSWORD) return false;
+  const [exp, sig] = token.split(".");
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  return safeEqual(sig, await hmac(exp));
+}
+
+// ─── CÓDIGO PESSOAL & RATE LIMIT ─────────────────────────────────────────────
+// Base informada pelo participante: 3 letras + dia (2 dígitos) + mês (2 dígitos), ex.: MAR0703.
+// O servidor acrescenta sufixo aleatório único de 2 dígitos (ex.: MAR0703-48) e persiste
+// apenas o hash SHA-256 de MAR070348 (sem o hífen).
+const BASE_CODE_RE = /^[A-Z]{3}(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])$/;
+const FULL_CODE_RE = /^[A-Z]{3}(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])\d{2}$/;
+
+function normalizeCode(raw: unknown): string {
+  return String(raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", enc.encode(text));
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function randomTwoDigits(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(arr[0] % 100).padStart(2, "0");
+}
+function getClientIp(c: any): string {
+  return c.req.header("x-forwarded-for")?.split(",")[0].trim() ||
+    c.req.header("cf-connecting-ip") ||
+    c.req.header("x-real-ip") ||
+    "unknown";
+}
+async function checkRateLimit(bucket: string, ip: string, maxHits: number, windowMs: number): Promise<boolean> {
+  try {
+    const ipHash = (await sha256Hex(ip)).slice(0, 24);
+    const key = `ratelimit:${bucket}:${ipHash}`;
+    const now = Date.now();
+    const current = await kv.get(key);
+    if (!current || typeof current.resetAt !== "number" || current.resetAt <= now) {
+      await kv.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (Number(current.count || 0) >= maxHits) {
+      return false;
+    }
+    await kv.set(key, { count: Number(current.count || 0) + 1, resetAt: current.resetAt });
+    return true;
+  } catch (err) {
+    console.log("Rate limit check error:", err);
+    return true;
+  }
+}
+async function clearRateLimit(bucket: string, ip: string): Promise<void> {
+  try {
+    const ipHash = (await sha256Hex(ip)).slice(0, 24);
+    await kv.del(`ratelimit:${bucket}:${ipHash}`);
+  } catch (err) {
+    console.log("Rate limit clear error:", err);
+  }
+}
+
+async function requireValidParticipant(c: any, id: string, requireConsent = true): Promise<{ participant?: any; error?: Response }> {
+  if (!UUID_RE.test(id)) {
+    return { error: c.json({ success: false, error: "Identificador de sessão inválido." }, 400) };
+  }
+  const p = await kv.get(`participant:${id}`);
+  if (!p) {
+    return { error: c.json({ success: false, error: "Participante não encontrado." }, 404) };
+  }
+  if (requireConsent && !p.consent_at) {
+    return { error: c.json({ success: false, error: "Consentimento obrigatório antes de registrar respostas." }, 403) };
+  }
+  return { participant: p };
+}
+
+function validateScaleResponses(
+  raw: unknown,
+  count: number,
+  minVal: number,
+  maxVal: number
+): { ok: true; responses: Record<string, number>; total: number } | { ok: false; message: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, message: "Formato de respostas inválido." };
+  }
+  const src = raw as Record<string, unknown>;
+  const clean: Record<string, number> = {};
+  let total = 0;
+  for (let i = 1; i <= count; i++) {
+    const key = `item_${i}`;
+    const v = Number(src[key]);
+    if (!Number.isInteger(v) || v < minVal || v > maxVal) {
+      return { ok: false, message: `Resposta inválida ou ausente em ${key}.` };
+    }
+    clean[key] = v;
+    total += v;
+  }
+  return { ok: true, responses: clean, total };
+}
+
+app.use("/make-server-ba772e44/admin/*", async (c, next) => {
+  if (c.req.method === "OPTIONS" || c.req.path === "/make-server-ba772e44/admin/login") return next();
+  if (!(await validToken(c.req.header("x-admin-token")))) {
+    return c.json({ success: false, error: "Sessão de administrador inválida ou expirada. Faça login de novo." }, 401);
+  }
+  return next();
+});
+
+app.get("/make-server-ba772e44/health", (c) => c.json({ status: "ok" }));
+
+// ─── STUDY ROUTES ─────────────────────────────────────────────────────────────
+
+app.post("/make-server-ba772e44/study/init", async (c) => {
+  try {
+    const ip = getClientIp(c);
+    if (!(await checkRateLimit("init", ip, 60, 15 * 60 * 1000))) {
+      return c.json({ success: false, error: "Muitas sessões iniciadas a partir desta rede. Aguarde alguns minutos." }, 429);
+    }
+
+    const participantId = crypto.randomUUID();
+    const ua = c.req.header("user-agent") || "";
+    const now = new Date().toISOString();
+
+    const isMobile = /Mobile|Android|iPhone/i.test(ua);
+    const isTablet = /iPad|Tablet/i.test(ua);
+    const deviceType = isTablet ? "tablet" : isMobile ? "mobile" : "desktop";
+    const browser = ua.match(/(Chrome|Firefox|Safari|Edge|OPR|Opera)[/\s](\d+)/)?.[1] || "Unknown";
+    const os = ua.match(/(Windows NT|Mac OS X|Linux|Android|iOS|iPhone OS)/)?.[1]?.replace("NT", "").replace("OS X", "macOS").replace("iPhone OS", "iOS") || "Unknown";
+
+    let geo = { country: null as string | null, state: null as string | null, city: null as string | null };
+    const isPrivateIp = !ip || ip === "unknown" || /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+    if (!isPrivateIp) {
+      try {
+        const r = await fetch(`https://ipapi.co/${ip}/json/`, { signal: AbortSignal.timeout(3000) });
+        if (r.ok) {
+          const g = await r.json();
+          geo = { country: g.country_name || null, state: g.region || null, city: g.city || null };
+        }
+      } catch (e) { console.log("Geo lookup failed:", e); }
+    }
+
+    const igtGroup = Math.floor(Math.random() * 4);
+
+    const participant = {
+      participant_id: participantId,
+      session_start: now,
+      session_end: null,
+      duration_minutes: null,
+      user_agent: ua,
+      ip_address: ip,
+      device_type: deviceType,
+      browser,
+      os,
+      country: geo.country,
+      state: geo.state,
+      city: geo.city,
+      igt_group: igtGroup,
+      status: "in_progress",
+      created_at: now,
+    };
+
+    await kv.set(`participant:${participantId}`, participant);
+    return c.json({ success: true, participantId, igtGroup, sessionStart: now }, 201);
+  } catch (e) {
+    console.log("Error /study/init:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.post("/make-server-ba772e44/study/consent/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, false);
+    if (check.error) return check.error;
+    const p = check.participant;
+    if (!p.personal_code_hash) {
+      return c.json({ success: false, error: "Defina seu código pessoal antes de registrar o consentimento." }, 400);
+    }
+    const consentType = "adulto"; // estudo 18+: não há fluxo de menor/responsável
+    await kv.set(`participant:${id}`, { ...p, consent_type: consentType, consent_at: p.consent_at || new Date().toISOString() });
+    return c.json({ success: true });
+  } catch (e) {
+    console.log("Error /study/consent:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+// Grava o código pessoal único com sufixo de 2 dígitos gerado no servidor (ex.: MAR0703-48).
+// Apenas o hash SHA-256 é armazenado. Depois do consentimento, não pode ser trocado.
+app.post("/make-server-ba772e44/study/code/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, false);
+    if (check.error) return check.error;
+    const p = check.participant;
+
+    const data = await c.req.json().catch(() => ({} as Record<string, unknown>));
+    const normalized = normalizeCode(data?.code);
+    const base = BASE_CODE_RE.test(normalized)
+      ? normalized
+      : FULL_CODE_RE.test(normalized)
+        ? normalized.slice(0, 7)
+        : "";
+    if (!base) {
+      return c.json({ success: false, error: "Formato de código inválido. Use 3 letras + dia e mês (ex.: MAR0703)." }, 400);
+    }
+
+    if (p.personal_code_hash && p.consent_at) {
+      return c.json({ success: false, error: "Este participante já tem um código pessoal definido." }, 409);
+    }
+
+    const participants = (await kv.getByPrefix("participant:")) as any[];
+    const usedHashes = new Set(
+      participants
+        .filter(other => other.participant_id !== id && other.personal_code_hash)
+        .map(other => String(other.personal_code_hash))
+    );
+
+    let fullCode = "";
+    let hash = "";
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const suffix = randomTwoDigits();
+      const candidateRaw = `${base}${suffix}`;
+      const candidateHash = await sha256Hex(candidateRaw);
+      if (!usedHashes.has(candidateHash)) {
+        fullCode = `${base}-${suffix}`;
+        hash = candidateHash;
+        break;
+      }
+    }
+    if (!fullCode) {
+      return c.json({ success: false, error: "Não foi possível gerar um código exclusivo agora. Tente novamente." }, 503);
+    }
+
+    await kv.set(`participant:${id}`, {
+      ...p,
+      personal_code_hash: hash,
+      personal_code_set_at: p.personal_code_set_at || new Date().toISOString(),
+    });
+    return c.json({ success: true, code: fullCode });
+  } catch (e) {
+    console.log("Error /study/code:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+// Retomada pelo código pessoal único (ex.: MAR0703-48): limite de tentativas por IP.
+app.post("/make-server-ba772e44/study/resume", async (c) => {
+  try {
+    const ip = getClientIp(c);
+    if (!(await checkRateLimit("resume", ip, 25, 15 * 60 * 1000))) {
+      return c.json({ success: false, error: "Muitas tentativas de retomada. Aguarde alguns minutos." }, 429);
+    }
+
+    const data = await c.req.json().catch(() => ({} as Record<string, unknown>));
+    const code = normalizeCode(data?.code);
+    if (!FULL_CODE_RE.test(code)) {
+      return c.json({ success: false, error: "Formato inválido. Informe o código completo com os 2 números finais (ex.: MAR0703-48)." }, 400);
+    }
+    const hash = await sha256Hex(code);
+    const participants = (await kv.getByPrefix("participant:")) as any[];
+    const matches = participants.filter(p => p.personal_code_hash === hash);
+
+    if (matches.length === 0) {
+      return c.json({ success: false, error: "Código não encontrado. Confira as letras, a data e os 2 números finais." }, 404);
+    }
+    if (matches.length > 1) {
+      return c.json({ success: false, error: "Conflito ao localizar código. Entre em contato pelo e-mail da pesquisa." }, 409);
+    }
+
+    const p = matches[0];
+    const id = p.participant_id;
+    const gad7Rec = await kv.get(`gad7:${id}`);
+    const steps = {
+      consent: !!p.consent_at,
+      socio: !!(await kv.get(`socio:${id}`)),
+      css33: !!(await kv.get(`css33:${id}`)),
+      gad7: !!gad7Rec,
+      gse: !!(await kv.get(`gse:${id}`)),
+      igt: !!(await kv.get(`igt_sum:${id}`)),
+      completed: p.status === "completed",
+    };
+    return c.json({
+      success: true,
+      participantId: id,
+      igtGroup: p.igt_group,
+      sessionStart: p.session_start,
+      needsSupport: gad7Rec ? Number(gad7Rec.total_score ?? 0) >= 10 : false,
+      steps,
+    });
+  } catch (e) {
+    console.log("Error /study/resume:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, true);
+    if (check.error) return check.error;
+
+    const data = await c.req.json();
+    const ageNum = Number(data.age);
+    if (!Number.isInteger(ageNum) || ageNum < 18 || ageNum > 120) {
+      return c.json({ success: false, error: "Idade fora da faixa permitida (18 a 120 anos)." }, 400);
+    }
+
+    const record = {
+      participant_id: id,
+      age: String(ageNum),
+      gender: data.gender,
+      race_color: data.raceColor,
+      religion: data.religion,
+      education: data.education,
+      occupation: data.occupation || "",
+      marital_status: data.maritalStatus,
+      monthly_income: data.monthlyIncome,
+      internet_hours: data.internetHours,
+      chronic_condition: data.chronicCondition,
+      psychiatric_diagnosis: data.psychiatricDiagnosis,
+      medications: data.medications,
+      health_search_frequency: data.healthSearchFrequency,
+      healthcare_access: data.healthcareAccess,
+      state_uf: data.stateUF || null,
+      fora_faixa_alvo: ageNum > 25,
+      created_at: new Date().toISOString(),
+    };
+    await kv.set(`socio:${id}`, record);
+    return c.json({ success: true }, 201);
+  } catch (e) {
+    console.log("Error /study/sociodemographic:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.post("/make-server-ba772e44/study/css33/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, true);
+    if (check.error) return check.error;
+
+    const data = await c.req.json();
+    const validated = validateScaleResponses(data?.responses, 33, 0, 4);
+    if (!validated.ok) return c.json({ success: false, error: validated.message }, 400);
+
+    const { responses, total } = validated;
+    const sub = (items: number[]) => items.reduce((s, i) => s + (responses[`item_${i}`] ?? 0), 0);
+    const record = {
+      participant_id: id,
+      responses,
+      total_score: total,
+      score_compulsion: sub([1, 2, 5, 13, 18, 29, 31]),
+      score_distress: sub([7, 10, 22, 32]),
+      score_excess: sub([3, 6, 8, 12, 14, 17, 24, 25]),
+      score_reassurance: sub([4, 15, 16, 26]),
+      score_distrust: sub([9, 19, 28, 30, 33]),
+      created_at: new Date().toISOString(),
+    };
+    await kv.set(`css33:${id}`, record);
+    return c.json({ success: true, total_score: total }, 201);
+  } catch (e) {
+    console.log("Error /study/css33:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.post("/make-server-ba772e44/study/gad7/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, true);
+    if (check.error) return check.error;
+
+    const data = await c.req.json();
+    const validated = validateScaleResponses(data?.responses, 7, 0, 3);
+    if (!validated.ok) return c.json({ success: false, error: validated.message }, 400);
+
+    const { responses, total } = validated;
+    const record = { participant_id: id, responses, total_score: total, created_at: new Date().toISOString() };
+    await kv.set(`gad7:${id}`, record);
+    return c.json({ success: true, total_score: total, needs_support: total >= 10 }, 201);
+  } catch (e) {
+    console.log("Error /study/gad7:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.post("/make-server-ba772e44/study/gse/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, true);
+    if (check.error) return check.error;
+
+    const data = await c.req.json();
+    const validated = validateScaleResponses(data?.responses, 10, 1, 4);
+    if (!validated.ok) return c.json({ success: false, error: validated.message }, 400);
+
+    const { responses, total } = validated;
+    const record = { participant_id: id, responses, total_score: total, created_at: new Date().toISOString() };
+    await kv.set(`gse:${id}`, record);
+    return c.json({ success: true, total_score: total }, 201);
+  } catch (e) {
+    console.log("Error /study/gse:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, true);
+    if (check.error) return check.error;
+    const p = check.participant;
+
+    const data = await c.req.json();
+    const trials: any[] = Array.isArray(data.trials) ? data.trials : [];
+    if (trials.length !== 100) {
+      return c.json({ success: false, error: "O IGT requer exatamente 100 tentativas." }, 400);
+    }
+    const validDeck = (d: unknown) => d === "A" || d === "B" || d === "C" || d === "D";
+    if (!trials.every(t => validDeck(t?.deck_chosen) && Number.isInteger(Number(t?.trial_number)))) {
+      return c.json({ success: false, error: "Dados do IGT inválidos." }, 400);
+    }
+
+    const finalBalance = Number(data.finalBalance || 0);
+
+    const netBlock = (from: number, to: number) => {
+      const block = trials.filter(t => t.trial_number >= from && t.trial_number <= to);
+      const adv = block.filter(t => t.deck_chosen === "C" || t.deck_chosen === "D").length;
+      const disadv = block.filter(t => t.deck_chosen === "A" || t.deck_chosen === "B").length;
+      return adv - disadv;
+    };
+
+    const countTotal = (type: "adv" | "disadv") =>
+      trials.filter(t => type === "adv"
+        ? (t.deck_chosen === "C" || t.deck_chosen === "D")
+        : (t.deck_chosen === "A" || t.deck_chosen === "B")
+      ).length;
+
+    const summary = {
+      participant_id: id,
+      total_trials: trials.length,
+      final_balance: finalBalance,
+      count_advantageous: countTotal("adv"),
+      count_disadvantageous: countTotal("disadv"),
+      net_total: countTotal("adv") - countTotal("disadv"),
+      net1: netBlock(1, 20),
+      net2: netBlock(21, 40),
+      net3: netBlock(41, 60),
+      net4: netBlock(61, 80),
+      net5: netBlock(81, 100),
+      igt_group: p?.igt_group ?? 0,
+      created_at: new Date().toISOString(),
+    };
+
+    await kv.set(`igt_sum:${id}`, summary);
+
+    const now = new Date().toISOString();
+    const keys: string[] = [];
+    const values: any[] = [];
+    for (const trial of trials) {
+      const padded = String(trial.trial_number).padStart(3, "0");
+      keys.push(`igt_trial:${id}:${padded}`);
+      values.push({
+        participant_id: id,
+        trial_number: trial.trial_number,
+        deck_chosen: trial.deck_chosen,
+        deck_position: Number.isInteger(Number(trial.deck_position)) ? Number(trial.deck_position) : null,
+        gain: trial.gain,
+        loss: trial.loss,
+        net_gain: trial.net_gain,
+        running_total: trial.running_total,
+        response_time_ms: trial.response_time_ms || 0,
+        mouse_hovers: trial.mouse_hovers ?? [],
+        hover_switches: trial.hover_switches ?? 0,
+        advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
+        input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
+        created_at: now,
+      });
+    }
+    await kv.mset(keys, values);
+
+    return c.json({ success: true }, 201);
+  } catch (e) {
+    console.log("Error /study/igt:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.post("/make-server-ba772e44/study/complete/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, true);
+    if (check.error) return check.error;
+    const p = check.participant;
+
+    const now = new Date().toISOString();
+    const duration = (new Date(now).getTime() - new Date(p.session_start).getTime()) / 60000;
+    await kv.set(`participant:${id}`, {
+      ...p,
+      session_end: now,
+      status: "completed",
+      duration_minutes: Math.round(duration * 100) / 100,
+    });
+    const gad7Rec = await kv.get(`gad7:${id}`);
+    const needsSupport = gad7Rec ? Number(gad7Rec.total_score ?? 0) >= 10 : false;
+    return c.json({ success: true, durationMinutes: duration, needsSupport });
+  } catch (e) {
+    console.log("Error /study/complete:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+// ─── ADMIN ROUTES ─────────────────────────────────────────────────────────────
+
+app.post("/make-server-ba772e44/admin/login", async (c) => {
+  try {
+    const ip = getClientIp(c);
+    if (!(await checkRateLimit("admin_login", ip, 8, 15 * 60 * 1000))) {
+      return c.json({ success: false, error: "Muitas tentativas de login. Aguarde alguns minutos." }, 429);
+    }
+
+    const { username, password } = await c.req.json();
+    if (!ADMIN_USERNAME || !ADMIN_PASSWORD || !safeEqual(String(username || ""), ADMIN_USERNAME) || !safeEqual(String(password || ""), ADMIN_PASSWORD)) {
+      return c.json({ success: false, error: "Usuário ou senha incorretos." }, 401);
+    }
+    await clearRateLimit("admin_login", ip);
+    const token = await issueToken();
+    return c.json({ success: true, token });
+  } catch (e) {
+    console.log("Error /admin/login:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+// Contatos opt-in da tela de conclusão: tabela separada (study_contacts), SEM vínculo
+// com respostas/participante. Protegida pelo middleware admin (HMAC) acima;
+// a leitura usa service_role somente aqui dentro do servidor.
+app.get("/make-server-ba772e44/admin/contacts", async (c) => {
+  try {
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL") || "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
+    );
+    const PAGE = 1000;
+    const rows: any[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("study_contacts")
+        .select("id, name, email, summary_optin, future_optin, created_at")
+        .order("created_at", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      rows.push(...(data ?? []));
+      if (!data || data.length < PAGE) break;
+    }
+    return c.json(rows);
+  } catch (e) {
+    console.log("Error GET /admin/contacts:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/metrics", async (c) => {
+  try {
+    const participants = await kv.getByPrefix("participant:") as any[];
+    const socioList = await kv.getByPrefix("socio:") as any[];
+    const total = participants.length;
+    const completed = participants.filter(p => p.status === "completed").length;
+    const durations = participants.filter(p => p.duration_minutes != null).map(p => p.duration_minutes as number);
+    const avgDuration = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+
+    const countBy = (arr: any[], key: string) => arr.reduce((acc: Record<string, number>, item) => {
+      const val = item[key] || "Desconhecido";
+      acc[val] = (acc[val] || 0) + 1;
+      return acc;
+    }, {});
+
+    const genders = countBy(socioList, "gender");
+    const devices = countBy(participants, "device_type");
+    const browsers = countBy(participants, "browser");
+    const states = countBy(participants, "state");
+    const healthcare = countBy(socioList, "healthcare_access");
+
+    const dailyCompletions: Record<string, number> = {};
+    participants.forEach(p => {
+      if (p.status === "completed" && p.session_end) {
+        const day = p.session_end.slice(0, 10);
+        dailyCompletions[day] = (dailyCompletions[day] || 0) + 1;
+      }
+    });
+
+    return c.json({
+      total,
+      completed,
+      inProgress: total - completed,
+      completionRate: total > 0 ? Math.round(completed / total * 1000) / 10 : 0,
+      avgDuration: Math.round(avgDuration * 100) / 100,
+      genders,
+      devices,
+      browsers,
+      states,
+      healthcare,
+      dailyCompletions,
+    });
+  } catch (e) {
+    console.log("Error /admin/metrics:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/participants", async (c) => {
+  try {
+    const data = await kv.getByPrefix("participant:");
+    return c.json(data);
+  } catch (e) {
+    console.log("Error /admin/participants:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+// Exclusão de registros mantida ativa apenas para limpeza de testes na fase piloto.
+// Antes de abrir a coleta oficial definitiva, recomenda-se bloquear esta rota (403)
+// para preservar integralmente o banco bruto.
+app.delete("/make-server-ba772e44/admin/participants/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    if (!UUID_RE.test(id)) {
+      return c.json({ success: false, error: "Identificador inválido." }, 400);
+    }
+
+    await Promise.all([
+      kv.del(`participant:${id}`),
+      kv.del(`socio:${id}`),
+      kv.del(`css33:${id}`),
+      kv.del(`gad7:${id}`),
+      kv.del(`gse:${id}`),
+      kv.del(`igt_sum:${id}`),
+    ]);
+
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL") || "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""
+    );
+    const { error: delErr } = await supabase
+      .from("kv_store_ba772e44")
+      .delete()
+      .like("key", `igt_trial:${id}:%`);
+    if (delErr) {
+      console.log("Error deleting igt_trials for participant:", id, delErr);
+      return c.json({ success: false, error: "Erro ao apagar tentativas do IGT." }, 500);
+    }
+
+    return c.json({ success: true });
+  } catch (e) {
+    console.log("Error DELETE /admin/participants:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/sociodemographic", async (c) => {
+  try {
+    const data = await kv.getByPrefix("socio:");
+    return c.json(data);
+  } catch (e) {
+    console.log("Error /admin/sociodemographic:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/css33", async (c) => {
+  try {
+    const data = await kv.getByPrefix("css33:");
+    return c.json(data);
+  } catch (e) {
+    console.log("Error /admin/css33:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/gse", async (c) => {
+  try {
+    const data = await kv.getByPrefix("gse:");
+    return c.json(data);
+  } catch (e) {
+    console.log("Error /admin/gse:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/gad7", async (c) => {
+  try {
+    const data = await kv.getByPrefix("gad7:");
+    return c.json(data);
+  } catch (e) {
+    console.log("Error /admin/gad7:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/analytics", async (c) => {
+  try {
+    const participantList = await kv.getByPrefix("participant:") as any[];
+    const socioList  = await kv.getByPrefix("socio:")    as any[];
+    const css33List  = await kv.getByPrefix("css33:")    as any[];
+    const gad7List   = await kv.getByPrefix("gad7:")     as any[];
+    const gseList    = await kv.getByPrefix("gse:")      as any[];
+    const igtList    = await kv.getByPrefix("igt_sum:")  as any[];
+
+    const byPid = (list: any[]) =>
+      Object.fromEntries(list.map(r => [r.participant_id, r]));
+    const socioMap = byPid(socioList);
+    const css33Map = byPid(css33List);
+    const gad7Map  = byPid(gad7List);
+    const gseMap   = byPid(gseList);
+    const igtMap   = byPid(igtList);
+
+    const countBy = (arr: any[], key: string) =>
+      arr.reduce((acc: Record<string, number>, item) => {
+        const val = item[key] || "Desconhecido";
+        acc[val] = (acc[val] || 0) + 1;
+        return acc;
+      }, {});
+
+    const healthSearchFrequency = countBy(socioList, "health_search_frequency");
+    const internetHours         = countBy(socioList, "internet_hours");
+
+    const ageGroups: Record<string, number> = {};
+    socioList.forEach(s => {
+      const age = Number(s.age);
+      if (isNaN(age)) return;
+      const g = age < 18 ? "<18" : age <= 25 ? "18-25" : age <= 34 ? "26-34"
+              : age <= 44 ? "35-44" : age <= 54 ? "45-54" : "55+";
+      ageGroups[g] = (ageGroups[g] || 0) + 1;
+    });
+
+    const ihOrd: Record<string, number> = {
+      "Menos de 1 hora": 0.5, "1-3 horas": 2, "3-6 horas": 4.5,
+      "6-9 horas": 7.5, "Mais de 9 horas": 10,
+    };
+    const hsfOrd: Record<string, number> = {
+      "Raramente": 1, "Às vezes": 2, "Frequentemente": 3, "Sempre": 4,
+    };
+
+    const allPids = new Set([
+      ...participantList.map(p => p.participant_id),
+      ...socioList.map(s => s.participant_id),
+      ...css33List.map(r => r.participant_id),
+      ...gad7List.map(r => r.participant_id),
+      ...gseList.map(r => r.participant_id),
+      ...igtList.map(r => r.participant_id),
+    ]);
+
+    const correlationData = Array.from(allPids).map(pid => {
+      const s = socioMap[pid];
+      return {
+        participant_id: pid,
+        age:                    s ? (Number(s.age) || null) : null,
+        internet_hours_ord:     s ? (ihOrd[s.internet_hours]           ?? null) : null,
+        internet_hours_label:   s ? (s.internet_hours   || null) : null,
+        health_search_freq_ord: s ? (hsfOrd[s.health_search_frequency] ?? null) : null,
+        health_search_freq_label: s ? (s.health_search_frequency || null) : null,
+        gender:         s?.gender         || null,
+        education:      s?.education      || null,
+        monthly_income: s?.monthly_income || null,
+        css33_total:         css33Map[pid] ? Number(css33Map[pid].total_score)          : null,
+        css33_compulsion:    css33Map[pid] ? Number(css33Map[pid].score_compulsion)     : null,
+        css33_distress:      css33Map[pid] ? Number(css33Map[pid].score_distress)       : null,
+        css33_excess:        css33Map[pid] ? Number(css33Map[pid].score_excess)         : null,
+        css33_reassurance:   css33Map[pid] ? Number(css33Map[pid].score_reassurance)    : null,
+        css33_distrust:      css33Map[pid] ? Number(css33Map[pid].score_distrust)       : null,
+        gad7_total:    gad7Map[pid]    ? Number(gad7Map[pid].total_score)    : null,
+        gse_total:   gseMap[pid]   ? Number(gseMap[pid].total_score)   : null,
+        igt_net:     igtMap[pid]   ? Number(igtMap[pid].net_total)     : null,
+        igt_balance: igtMap[pid]   ? Number(igtMap[pid].final_balance) : null,
+        igt_net_b1:  igtMap[pid]   ? Number(igtMap[pid].net1)          : null,
+        igt_net_b2:  igtMap[pid]   ? Number(igtMap[pid].net2)          : null,
+        igt_net_b3:  igtMap[pid]   ? Number(igtMap[pid].net3)          : null,
+        igt_net_b4:  igtMap[pid]   ? Number(igtMap[pid].net4)          : null,
+        igt_net_b5:  igtMap[pid]   ? Number(igtMap[pid].net5)          : null,
+      };
+    });
+
+    return c.json({
+      healthSearchFrequency,
+      internetHours,
+      ageGroups,
+      correlationData,
+      ageGroupOrder:       ["18-25", "26-34", "35-44", "45-54", "55+"],
+      internetHoursOrder:  ["Menos de 1 hora", "1-3 horas", "3-6 horas", "6-9 horas", "Mais de 9 horas"],
+      healthSearchOrder:   ["Raramente", "Às vezes", "Frequentemente", "Sempre"],
+    });
+  } catch (e) {
+    console.log("Error /admin/analytics:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/igt-summary", async (c) => {
+  try {
+    const data = await kv.getByPrefix("igt_sum:");
+    return c.json(data);
+  } catch (e) {
+    console.log("Error /admin/igt-summary:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/igt-trials", async (c) => {
+  try {
+    const participantId = c.req.query("participant");
+    const prefix = participantId ? `igt_trial:${participantId}:` : "igt_trial:";
+    const data = await kv.getByPrefix(prefix);
+    return c.json(data);
+  } catch (e) {
+    console.log("Error /admin/igt-trials:", e);
+    return c.json({ error: "Erro interno no servidor." }, 500);
+  }
+});
+
+Deno.serve(app.fetch);

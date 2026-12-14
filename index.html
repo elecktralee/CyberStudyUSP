@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="claro" data-palette="bluesky">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cybercondria &amp; Tomada de Decisão · FFCLRP-USP</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon-cybercondria.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("cs_theme");
+          var t = raw ? JSON.parse(raw) : "claro";
+          if (t === "escuro" || t === "claro") {
+            document.documentElement.setAttribute("data-theme", t);
+          }
+          document.documentElement.setAttribute("data-palette", "bluesky");
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "claro");
+        }
+      })();
+    </script>
+    <style>
+      html,
+      body {
+        min-height: 100%;
+        margin: 0;
+      }
+      #root {
+        min-height: 100%;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
