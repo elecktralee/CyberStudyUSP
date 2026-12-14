@@ -37,6 +37,7 @@ export default function TCLEPage() {
   const [aceitouTermo, setAceitouTermo] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [tocOpen, setTocOpen] = useState(true);
 
   const diaNum = Number(dia);
   const mesNum = Number(mes);
@@ -334,26 +335,52 @@ export default function TCLEPage() {
     <StudyLayout currentStep="tcle" toolName="TCLE" substepCurrent={2} substepTotal={2} substepLabel="Termo">
       <div className="tcle-shell">
         <aside className="tcle-aside" aria-label="Navegação do Termo">
-          <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase", marginBottom: "0.55rem" }}>
-            Seções do TCLE
-          </div>
-          <nav style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-            {TOC_SECTIONS.map((s) => (
-              <a key={s.id} href={`#${s.id}`} className="tcle-toc-link">
-                {s.label}
-              </a>
-            ))}
-          </nav>
+          <button
+            type="button"
+            onClick={() => setTocOpen((v) => !v)}
+            className="tcle-toc-toggle"
+            aria-expanded={tocOpen}
+            aria-label={tocOpen ? "Retrair seções do TCLE" : "Expandir seções do TCLE"}
+          >
+            <span>Seções do TCLE</span>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{
+                transform: tocOpen ? "rotate(0deg)" : "rotate(180deg)",
+                transition: "transform 0.2s ease",
+              }}
+              aria-hidden="true"
+            >
+              <polyline points="18 15 12 9 6 15" />
+            </svg>
+          </button>
+
+          {tocOpen && (
+            <nav style={{ display: "flex", flexDirection: "column", gap: "0.15rem", marginTop: "0.5rem" }}>
+              {TOC_SECTIONS.map((s) => (
+                <a key={s.id} href={`#${s.id}`} className="tcle-toc-link">
+                  {s.label}
+                </a>
+              ))}
+            </nav>
+          )}
 
           {codigoConfirmado && (
-            <div style={{ marginTop: "1rem", paddingTop: "0.9rem", borderTop: "1px solid var(--border)" }}>
+            <div className="tcle-aside-center" style={{ marginTop: tocOpen ? "1rem" : "0.75rem", paddingTop: "0.9rem", borderTop: "1px solid var(--border)" }}>
               <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>
                 Seu código pessoal
               </div>
-              <div style={{ fontSize: "1.1rem", fontWeight: 700, letterSpacing: "0.12em", fontFamily: "monospace", margin: "0.25rem 0 0.5rem" }}>
+              <div style={{ fontSize: "1.12rem", fontWeight: 700, letterSpacing: "0.12em", fontFamily: "monospace", margin: "0.3rem 0 0.55rem" }}>
                 {codigoConfirmado}
               </div>
-              <button type="button" onClick={copiarCodigo} className="btn-secondary-pill" style={{ width: "100%", padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}>
+              <button type="button" onClick={copiarCodigo} className="btn-secondary-pill" style={{ width: "100%", maxWidth: "280px", padding: "0.48rem 0.9rem", fontSize: "0.78rem", justifyContent: "center" }}>
                 Copiar código
               </button>
               {codigoCopiadoMsg && (
@@ -364,7 +391,7 @@ export default function TCLEPage() {
             </div>
           )}
 
-          <div className="pdf-bar" style={{ marginTop: "0.85rem" }}>
+          <div className="pdf-bar tcle-aside-center" style={{ marginTop: "0.85rem" }}>
             <BotaoBaixarPDF onPrint={() => window.print()} />
           </div>
         </aside>
@@ -394,7 +421,7 @@ export default function TCLEPage() {
             </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "1.35rem", fontSize: "0.92rem", lineHeight: 1.68 }}>
+          <div className="tcle-body" style={{ display: "flex", flexDirection: "column", gap: "1.35rem", fontSize: "0.92rem", lineHeight: 1.68 }}>
             <div id="sec-1">
               <Secao titulo="1. Apresentação da pesquisa">
                 <p>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { STUDY_STEPS, StudyLayout } from "../../components/StudyLayout";
 import { PESQUISADORA, STATUS_CEP } from "../../config/study";
+import { studyApi } from "../../utils/api";
 import { isValidEmail, submitContact } from "../../utils/contact";
 import { buildInviteCardAsset, type InviteCardAsset } from "../../utils/inviteCardCanvas";
 import {
@@ -36,6 +37,7 @@ export default function CompletionPage() {
     () => storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) || ""
   );
   const [codeCopyMsg, setCodeCopyMsg] = useState("");
+  const [participantIdSnapshot] = useState<string>(() => getParticipantId() || "");
 
   const [pendingItems, setPendingItems] = useState<PendingSyncItem[]>(() =>
     getPendingSync(getParticipantId())
@@ -108,9 +110,18 @@ export default function CompletionPage() {
     );
   }
 
+  function trackShare(shareType: "link" | "image" | "image_download" | "link_fallback") {
+    const pid = getParticipantId() || participantIdSnapshot;
+    if (!pid) return;
+    studyApi.recordShare(pid, shareType).catch((err) => {
+      console.warn("Falha ao registrar métrica de compartilhamento:", err);
+    });
+  }
+
   async function handleCopyLink() {
     setShareMsg("");
     const ok = await copyTextRobust(fullInviteText);
+    if (ok) trackShare("link");
     setShareMsg(
       ok
         ? "Link e mensagem de convite copiados!"
@@ -137,6 +148,7 @@ export default function CompletionPage() {
             text: SHARE_TEXT,
             url: shareUrl,
           });
+          trackShare("image");
           setShareMsg("Card compartilhado!");
           return;
         } catch (err: unknown) {
@@ -154,6 +166,7 @@ export default function CompletionPage() {
             text: SHARE_TEXT,
             url: shareUrl,
           });
+          trackShare("link_fallback");
           setShareMsg("Convite compartilhado! Você também pode baixar a imagem abaixo.");
           setFallbackAsset(asset);
           return;
@@ -175,6 +188,7 @@ export default function CompletionPage() {
 
   function handleDownloadPng() {
     if (!fallbackAsset) return;
+    trackShare("image_download");
     const url = URL.createObjectURL(fallbackAsset.blob);
     const a = document.createElement("a");
     a.href = url;

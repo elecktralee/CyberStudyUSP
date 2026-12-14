@@ -63,7 +63,6 @@ interface QuestionDef {
   part: 0 | 1 | 2;
   label: string;
   required: boolean;
-  why?: string;
   type: QuestionType;
   placeholder?: string;
   binary?: boolean;
@@ -88,7 +87,6 @@ const QUESTIONS: QuestionDef[] = [
     required: true,
     type: "number",
     placeholder: "Ex.: 22",
-    why: "Ajuda a separar a faixa principal da análise (18 a 25 anos) dos demais participantes adultos.",
   },
   {
     key: "gender",
@@ -110,7 +108,6 @@ const QUESTIONS: QuestionDef[] = [
     label: "Como você se autodeclara em relação à sua cor ou raça?",
     required: true,
     type: "options",
-    why: "Dado sensível usado apenas para descrever o perfil geral da amostra, conforme o TCLE.",
     options: [
       { value: "Branco(a)", label: "Branco(a)" },
       { value: "Preto(a)", label: "Preto(a)" },
@@ -126,7 +123,6 @@ const QUESTIONS: QuestionDef[] = [
     label: "Você segue alguma religião? Se sim, em qual grupo se encaixa?",
     required: true,
     type: "options",
-    why: "Dado sensível usado apenas na descrição demográfica da amostra.",
     options: [
       { value: "Cristianismo", label: "Cristianismo" },
       { value: "Budismo", label: "Budismo" },
@@ -204,7 +200,6 @@ const QUESTIONS: QuestionDef[] = [
     required: true,
     type: "options",
     binary: true,
-    why: "Importante para contextualizar buscas de saúde motivadas por acompanhamento médico contínuo.",
     options: [
       { value: "Sim", label: "Sim" },
       { value: "Não", label: "Não" },
@@ -292,9 +287,6 @@ export default function SociodemographicPage() {
     return saved ? { ...INITIAL_FORM, ...saved } : INITIAL_FORM;
   });
   const [part, setPart] = useState<0 | 1 | 2>(0);
-  const [showMap, setShowMap] = useState(false);
-  const [mapFilter, setMapFilter] = useState<"all" | "missing">("all");
-  const [whyOpen, setWhyOpen] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({});
   const [reverseNextKey, setReverseNextKey] = useState<keyof FormData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -424,20 +416,6 @@ export default function SociodemographicPage() {
     }
   };
 
-  const jumpToQuestion = (q: QuestionDef) => {
-    openForEdit(q.key);
-    setPart(q.part);
-    setShowMap(false);
-    window.setTimeout(() => {
-      itemRefs.current[q.key]?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 80);
-  };
-
-  const filteredMap = QUESTIONS.filter((q) => {
-    if (mapFilter === "missing") return q.required && !form[q.key];
-    return true;
-  });
-
   const scrollButtonTitle = pausedByManualScroll
     ? "Rolagem pausada · tocar para retomar"
     : autoScroll
@@ -492,53 +470,6 @@ export default function SociodemographicPage() {
           </div>
         </div>
 
-        {showMap && (
-          <div className="study-card" style={{ borderColor: "var(--primary)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-              <div>
-                <h2 style={{ fontSize: "1rem", fontWeight: 700, margin: 0 }}>Mapa de respostas</h2>
-                <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", margin: "0.15rem 0 0" }}>
-                  Clique em qualquer item para revisar ou completar.
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: "0.4rem" }}>
-                <button
-                  type="button"
-                  onClick={() => setMapFilter("all")}
-                  className={`map-pill ${mapFilter === "all" ? "is-done" : ""}`}
-                >
-                  Todas ({QUESTIONS.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMapFilter("missing")}
-                  className={`map-pill ${mapFilter === "missing" ? "is-missing" : ""}`}
-                >
-                  Faltam ({missingRequiredCount})
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-              {filteredMap.map((q) => {
-                const answered = Boolean(form[q.key]);
-                return (
-                  <button
-                    key={q.key}
-                    type="button"
-                    onClick={() => jumpToQuestion(q)}
-                    className={`map-pill ${answered ? "is-done" : q.required ? "is-missing" : ""}`}
-                  >
-                    {answered ? "✓ " : q.required ? "• " : ""}
-                    {q.label.replace(" (opcional)", "").slice(0, 30)}
-                    {q.label.length > 30 ? "..." : ""}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {partQuestions.map((q) => {
           const val = form[q.key];
           const answered = Boolean(val);
@@ -556,27 +487,7 @@ export default function SociodemographicPage() {
                 <label style={{ fontWeight: 700, fontSize: "0.95rem", lineHeight: 1.4 }}>
                   {q.label} {q.required && <span style={{ color: "var(--danger)" }}>*</span>}
                 </label>
-
-                {q.why && (
-                  <button
-                    type="button"
-                    onClick={() => setWhyOpen((prev) => ({ ...prev, [q.key]: !prev[q.key] }))}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      color: "var(--primary-strong)",
-                      fontSize: "0.74rem",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      flexShrink: 0,
-                    }}
-                  >
-                    {whyOpen[q.key] ? "Ocultar nota" : "Por que perguntamos?"}
-                  </button>
-                )}
               </div>
-
-              {q.why && whyOpen[q.key] && <div className="q-why">{q.why}</div>}
 
               {answered && isEditing(q.key) && (
                 <div className="q-guard-bar">
@@ -761,18 +672,10 @@ export default function SociodemographicPage() {
             )}
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
             <span>
               {requiredAll.length - missingRequiredCount}/{requiredAll.length} itens obrigatórios respondidos
             </span>
-            <button
-              type="button"
-              onClick={() => setShowMap((v) => !v)}
-              className="inline-link"
-              style={{ fontSize: "0.8rem" }}
-            >
-              {showMap ? "Fechar mapa de respostas" : "Ver mapa de respostas"}
-            </button>
           </div>
         </div>
       </div>

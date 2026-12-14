@@ -16,7 +16,7 @@ const WORKFLOW_TILES = [
   {
     num: "1",
     name: "TCLE e seu código",
-    meta: "18+ · código anônimo",
+    meta: "18+ · Código anônimo",
     icon: (
       <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
         <ellipse cx="50" cy="44" rx="38" ry="30" fill="var(--cs-mark)" />
@@ -30,7 +30,7 @@ const WORKFLOW_TILES = [
   {
     num: "2",
     name: "Dados Sociodemográficos",
-    meta: "perfil do grupo",
+    meta: "Perfil do grupo",
     icon: (
       <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
         <ellipse cx="48" cy="44" rx="38" ry="30" fill="var(--cs-mark)" />
@@ -82,7 +82,7 @@ const WORKFLOW_TILES = [
   {
     num: "6",
     name: "Jogo das cartas (IGT)",
-    meta: "escolha do baralho + 100 jogadas",
+    meta: "Escolha do baralho + 100 jogadas",
     icon: (
       <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
         <ellipse cx="48" cy="44" rx="40" ry="30" fill="var(--cs-mark)" />
@@ -105,7 +105,7 @@ const DEMO_LIKERT = [
   { val: 0, label: "Nunca" },
   { val: 1, label: "Raramente" },
   { val: 2, label: "Às vezes" },
-  { val: 3, label: "Frequentemente" },
+  { val: 3, label: "Frequen\u00ADtemente" },
   { val: 4, label: "Sempre" },
 ];
 
@@ -192,7 +192,7 @@ export default function PresentationPage() {
 
             <h1 className="hero-title">Quando buscar sintomas online afeta suas decisões?</h1>
             <p className="hero-lead-dark">
-              Pessoas de 18 a 25 anos (e adultos 26+ em coorte separada) · {TEMPO_ESTIMADO}. Participe de forma anônima respondendo a questionários curtos e a um jogo rápido de cartas.
+              Pessoas de 18 a 25 anos · {TEMPO_ESTIMADO}. Participe de forma anônima respondendo a questionários curtos e a um jogo rápido de cartas.
             </p>
 
             {error && (
@@ -428,62 +428,64 @@ export default function PresentationPage() {
       </section>
 
       <section className="ibro-section" id="antes">
-        <h2 className="sec-head" style={{ marginBottom: "0.9rem" }}>
-          Antes de começar
-        </h2>
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
-          <details className="cs-details">
-            <summary>Quem pode participar</summary>
-            <div className="faq-body">
-              <p>Pessoas de 18 a 25 anos que leem português e têm acesso à internet (e adultos com 26 anos ou mais registrados em coorte separada).</p>
-              <p>
-                Não podem participar pessoas com menos de 18 anos, com transtorno neurológico ou psiquiátrico grave que atrapalhe a compreensão das tarefas, nem quem usa medicamento psicotrópico que afete muito a atenção ou o humor.
-              </p>
-            </div>
-          </details>
+        <div className="ibro-faq">
+          <h2 className="sec-head" style={{ marginBottom: "0.4rem" }}>
+            Antes de começar
+          </h2>
+          <div className="faq-list">
+            <details className="cs-details">
+              <summary>Quem pode participar</summary>
+              <div className="faq-body">
+                <p>Pessoas de 18 a 25 anos que leem português e têm acesso à internet.</p>
+                <p>
+                  Não podem participar pessoas com menos de 18 anos, com transtorno neurológico ou psiquiátrico grave que atrapalhe a compreensão das tarefas, nem quem usa medicamento psicotrópico que afete muito a atenção ou o humor.
+                </p>
+              </div>
+            </details>
 
-          <details className="cs-details">
-            <summary>O que acontece com as suas respostas</summary>
-            <div className="faq-body">
-              <p>
-                As respostas não levam o seu nome. Elas ficam ligadas só ao seu código pessoal (com sufixo aleatório de 2 dígitos), que serve para retomar a sessão ou pedir a exclusão dos dados pelo e-mail do projeto, se quiser.
-              </p>
-              <p>
-                Os dados ficam em ambiente protegido por senha, com acesso só da equipe, por pelo menos 5 anos. Os resultados são analisados em conjunto, sem identificar ninguém.
-              </p>
-            </div>
-          </details>
+            <details className="cs-details">
+              <summary>O que acontece com as suas respostas</summary>
+              <div className="faq-body">
+                <p>
+                  As respostas não levam o seu nome. Elas ficam ligadas só ao seu código pessoal (com sufixo aleatório de 2 dígitos), que serve para retomar a sessão ou pedir a exclusão dos dados pelo e-mail do projeto, se quiser.
+                </p>
+                <p>
+                  Os dados ficam em ambiente protegido por senha, com acesso só da equipe, por pelo menos 5 anos. Os resultados são analisados em conjunto, sem identificar ninguém.
+                </p>
+              </div>
+            </details>
 
-          <details className="cs-details">
-            <summary>Se você se sentir mal</summary>
-            <div className="faq-body">
-              <p>
-                Algumas perguntas falam de saúde e ansiedade. Você pode pausar, pular uma pergunta ou parar quando quiser, sem nenhum prejuízo.
-              </p>
-              <p>
-                A equipe responde pelo e-mail {PESQUISADORA.email} em {PESQUISADORA.prazoResposta}. Não fazemos atendimento psicológico, mas acolhemos e indicaremos serviços gratuitos de saúde.
-              </p>
-            </div>
-          </details>
+            <details className="cs-details">
+              <summary>Se você se sentir mal</summary>
+              <div className="faq-body">
+                <p>
+                  Algumas perguntas falam de saúde e ansiedade. Você pode pausar, pular uma pergunta ou parar quando quiser, sem nenhum prejuízo.
+                </p>
+                <p>
+                  A equipe responde pelo e-mail {PESQUISADORA.email} em {PESQUISADORA.prazoResposta}. Não fazemos atendimento psicológico, mas acolhemos e indicaremos serviços gratuitos de saúde.
+                </p>
+              </div>
+            </details>
 
-          <details className="cs-details">
-            <summary>Quem faz a pesquisa</summary>
-            <div className="faq-body">
-              <p>
-                {PESQUISADORA.nome}, mestranda do Programa de Pós-Graduação em Psicobiologia da FFCLRP-USP, com orientação do {PESQUISADORA.orientador}.
-              </p>
-              <p>CEP FFCLRP-USP: (16) 3315-4811 · coetp@listas.ffclrp.usp.br.</p>
-            </div>
-          </details>
+            <details className="cs-details">
+              <summary>Quem faz a pesquisa</summary>
+              <div className="faq-body">
+                <p>
+                  {PESQUISADORA.nome}, mestranda do Programa de Pós-Graduação em Psicobiologia da FFCLRP-USP, com orientação do {PESQUISADORA.orientador}.
+                </p>
+                <p>CEP FFCLRP-USP: (16) 3315-4811 · coetp@listas.ffclrp.usp.br.</p>
+              </div>
+            </details>
+          </div>
         </div>
       </section>
 
       <section className="ibro-section">
         <div className="ibro-closing">
-          <p style={{ margin: 0, fontSize: "1rem", fontWeight: 700, maxWidth: "40ch" }}>
+          <p className="ibro-closing-text" style={{ margin: 0, fontSize: "1rem", fontWeight: 700, maxWidth: "40ch" }}>
             A participação é voluntária e você pode parar a qualquer momento.
           </p>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", flexWrap: "wrap" }}>
+          <div className="ibro-closing-actions">
             <button type="button" className="btn-primary" onClick={handleStart} disabled={loading}>
               {loading ? "Preparando..." : "Participar da pesquisa"}
             </button>
