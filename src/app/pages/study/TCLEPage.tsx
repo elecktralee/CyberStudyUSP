@@ -1,0 +1,628 @@
+import React, { useState } from "react";
+import { useNavigate } from "react-router";
+import { StudyLayout } from "../../components/StudyLayout";
+import { BotaoBaixarPDF, Contatos, Lista, Secao, TEXTO_CEP_DUVIDAS } from "../../components/TermoBody";
+import { PESQUISADORA, STATUS_CEP_CURTO, TEMPO_ESTIMADO, TITULO_PESQUISA } from "../../config/study";
+import { studyApi } from "../../utils/api";
+import { markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
+
+type Faixa = "adulto" | "menor" | null;
+
+const TOC_SECTIONS = [
+  { id: "sec-1", label: "1. Apresentação" },
+  { id: "sec-2", label: "2. Objetivo" },
+  { id: "sec-3", label: "3. Procedimentos" },
+  { id: "sec-4", label: "4. Riscos e desconfortos" },
+  { id: "sec-5", label: "5. Benefícios" },
+  { id: "sec-6", label: "6. Voluntariedade e recusa" },
+  { id: "sec-7", label: "7. Confidencialidade" },
+  { id: "sec-8", label: "8. Ressarcimento" },
+  { id: "sec-9", label: "9. Contatos" },
+  { id: "sec-10", label: "10. Registro do aceite" },
+];
+
+export default function TCLEPage() {
+  const navigate = useNavigate();
+
+  const [etapa, setEtapa] = useState<"idade" | "termo">("idade");
+  const [faixa, setFaixa] = useState<Faixa>(null);
+  const [letras, setLetras] = useState("");
+  const [dia, setDia] = useState("");
+  const [mes, setMes] = useState("");
+  const [codigoConfirmado, setCodigoConfirmado] = useState<string>(
+    () => storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) || ""
+  );
+  const [codigoCopiadoMsg, setCodigoCopiadoMsg] = useState("");
+  const [gateError, setGateError] = useState("");
+  const [aceitouTermo, setAceitouTermo] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const codigoValido =
+    /^[A-Za-z]{3}$/.test(letras) &&
+    /^(0[1-9]|[12]\d|3[01])$/.test(dia) &&
+    /^(0[1-9]|1[0-2])$/.test(mes);
+  const codigoPreview = codigoValido
+    ? `${letras.toUpperCase()}${dia.padStart(2, "0")}${mes.padStart(2, "0")}`
+    : "";
+
+  const continuarIdade = async () => {
+    if (faixa !== "adulto" || !codigoValido) return;
+    setLoading(true);
+    setGateError("");
+    try {
+      const id = requireParticipant();
+      const res = await studyApi.setCode(id, codigoPreview);
+      const finalCode = res.code || codigoPreview;
+      setCodigoConfirmado(finalCode);
+      storage.set(STORAGE_KEYS.PERSONAL_CODE, finalCode);
+      storage.set(STORAGE_KEYS.AGE_GROUP, "adulto");
+      setEtapa("termo");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "";
+      setGateError(
+        msg === "Este participante já tem um código pessoal definido."
+          ? "Este aparelho já está ligado a outro código pessoal. Se você já começou a participar, volte à página inicial e use “Retomar com meu código”. Se começou agora, feche e inicie novamente."
+          : "Não foi possível guardar seu código pessoal. Verifique sua conexão e tente novamente."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copiarCodigo = async () => {
+    if (!codigoConfirmado) return;
+    setCodigoCopiadoMsg("");
+    try {
+      await navigator.clipboard.writeText(codigoConfirmado);
+      setCodigoCopiadoMsg("Código copiado! Guarde em local seguro.");
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = codigoConfirmado;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        setCodigoCopiadoMsg(
+          ok
+            ? "Código copiado! Guarde em local seguro."
+            : `Não foi possível copiar automaticamente. Anote manualmente: ${codigoConfirmado}`
+        );
+      } catch {
+        setCodigoCopiadoMsg(`Não foi possível copiar automaticamente. Anote manualmente: ${codigoConfirmado}`);
+      }
+    }
+  };
+
+  const handleAccept = async () => {
+    if (!aceitouTermo) return;
+    setLoading(true);
+    setError("");
+    try {
+      const id = requireParticipant();
+      await studyApi.consent(id, "adulto");
+      markStepComplete("tcle");
+      navigate("/sociodemografico");
+    } catch {
+      setError("Erro ao registrar consentimento. Verifique sua conexão e tente novamente.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (etapa === "idade") {
+    return (
+      <StudyLayout currentStep="tcle" substepCurrent={1} substepTotal={2} substepLabel="Triagem inicial" narrow>
+        <div className="gate-wrap">
+          <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+            <div>
+              <span className="stage-pill">Antes de ler o termo</span>
+              <h1 style={{ fontSize: "1.45rem", fontWeight: 700, margin: "0.7rem 0 0.35rem" }}>
+                Confirmação de idade e código anônimo
+              </h1>
+              <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", margin: 0, lineHeight: 1.55 }}>
+                Esta verificação define sua elegibilidade e gera um código pessoal sem ligar sua participação ao seu nome.
+              </p>
+            </div>
+
+            <div>
+              <p style={{ fontSize: "0.92rem", fontWeight: 700, margin: "0 0 0.6rem" }}>Qual é a sua idade?</p>
+              <div className="gate-grid">
+                <button
+                  type="button"
+                  onClick={() => setFaixa("adulto")}
+                  className={`gate-card ${faixa === "adulto" ? "is-selected" : ""}`}
+                >
+                  <div style={{ fontWeight: 700, fontSize: "0.98rem" }}>Tenho 18 anos ou mais</div>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
+                    Elegível para seguir ao TCLE
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFaixa("menor")}
+                  className={`gate-card ${faixa === "menor" ? "is-selected" : ""}`}
+                >
+                  <div style={{ fontWeight: 700, fontSize: "0.98rem" }}>Tenho menos de 18 anos</div>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
+                    Participação não disponível
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {faixa === "menor" && (
+              <div
+                style={{
+                  padding: "1rem",
+                  borderRadius: "14px",
+                  border: "1px solid var(--border-strong)",
+                  background: "var(--surface-muted)",
+                  fontSize: "0.9rem",
+                  lineHeight: 1.6,
+                }}
+              >
+                Muito obrigada pelo interesse. Esta pesquisa é destinada exclusivamente a pessoas com 18 anos ou mais, por isso não será possível participar. Você pode fechar esta janela.
+              </div>
+            )}
+
+            {faixa === "adulto" && (
+              <div
+                style={{
+                  padding: "1.1rem",
+                  borderRadius: "16px",
+                  border: "1.5px solid var(--primary)",
+                  background: "var(--primary-soft)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.85rem",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: "0.96rem" }}>Crie seu código pessoal</div>
+                  <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.25rem 0 0", lineHeight: 1.55 }}>
+                    Forme o código com as <strong>3 primeiras letras do seu primeiro nome</strong> +{" "}
+                    <strong>dia e mês de nascimento</strong> (ex.: Maria, 7 de março {"->"} <strong>MAR0703</strong>).
+                  </p>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.6rem" }}>
+                  <input
+                    type="text"
+                    value={letras}
+                    onChange={(e) => setLetras(e.target.value.replace(/[^A-Za-z]/g, "").slice(0, 3))}
+                    placeholder="MAR"
+                    maxLength={3}
+                    aria-label="Três primeiras letras do primeiro nome"
+                    style={{
+                      padding: "0.75rem 0.5rem",
+                      borderRadius: "12px",
+                      border: "1.5px solid var(--border-strong)",
+                      background: "var(--surface)",
+                      color: "var(--text)",
+                      textAlign: "center",
+                      fontWeight: 700,
+                      letterSpacing: "0.14em",
+                      textTransform: "uppercase",
+                      width: "100%",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={dia}
+                    onChange={(e) => setDia(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                    placeholder="Dia (07)"
+                    maxLength={2}
+                    aria-label="Dia do nascimento"
+                    style={{
+                      padding: "0.75rem 0.5rem",
+                      borderRadius: "12px",
+                      border: "1.5px solid var(--border-strong)",
+                      background: "var(--surface)",
+                      color: "var(--text)",
+                      textAlign: "center",
+                      fontWeight: 700,
+                      width: "100%",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={mes}
+                    onChange={(e) => setMes(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                    placeholder="Mês (03)"
+                    maxLength={2}
+                    aria-label="Mês do nascimento"
+                    style={{
+                      padding: "0.75rem 0.5rem",
+                      borderRadius: "12px",
+                      border: "1.5px solid var(--border-strong)",
+                      background: "var(--surface)",
+                      color: "var(--text)",
+                      textAlign: "center",
+                      fontWeight: 700,
+                      width: "100%",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: 0, lineHeight: 1.5 }}>
+                  {codigoValido ? (
+                    <>
+                      Base informada: <strong>{codigoPreview}</strong>. Na próxima tela o sistema acrescenta 2 dígitos aleatórios para evitar códigos repetidos.
+                    </>
+                  ) : (
+                    "Preencha os 3 campos para continuar."
+                  )}
+                </p>
+              </div>
+            )}
+
+            {gateError && (
+              <div
+                role="alert"
+                style={{
+                  padding: "0.85rem 1rem",
+                  borderRadius: "12px",
+                  border: "1px solid var(--danger)",
+                  background: "var(--danger-soft)",
+                  color: "var(--danger)",
+                  fontSize: "0.86rem",
+                  fontWeight: 600,
+                }}
+              >
+                {gateError}
+              </div>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", paddingTop: "0.5rem", borderTop: "1px solid var(--border)" }}>
+              <button type="button" onClick={() => navigate("/")} className="btn-secondary-pill">
+                ← Voltar
+              </button>
+              <button
+                type="button"
+                onClick={continuarIdade}
+                disabled={faixa !== "adulto" || !codigoValido || loading}
+                className={`btn-primary ${faixa === "adulto" && codigoValido && !loading ? "is-ready" : ""}`}
+              >
+                {loading ? "Gerando código..." : "Continuar ao TCLE →"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </StudyLayout>
+    );
+  }
+
+  return (
+    <StudyLayout currentStep="tcle" substepCurrent={2} substepTotal={2} substepLabel="Termo de Consentimento">
+      <div className="tcle-shell">
+        <aside className="tcle-aside" aria-label="Navegação do Termo">
+          <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase", marginBottom: "0.55rem" }}>
+            Seções do TCLE
+          </div>
+          <nav style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+            {TOC_SECTIONS.map((s) => (
+              <a key={s.id} href={`#${s.id}`} className="tcle-toc-link">
+                {s.label}
+              </a>
+            ))}
+          </nav>
+
+          {codigoConfirmado && (
+            <div
+              style={{
+                marginTop: "1rem",
+                paddingTop: "0.9rem",
+                borderTop: "1px solid var(--border)",
+              }}
+            >
+              <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>
+                Seu código pessoal
+              </div>
+              <div style={{ fontSize: "1.1rem", fontWeight: 700, letterSpacing: "0.12em", fontFamily: "monospace", margin: "0.25rem 0 0.5rem" }}>
+                {codigoConfirmado}
+              </div>
+              <button type="button" onClick={copiarCodigo} className="btn-secondary-pill" style={{ width: "100%", padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}>
+                Copiar código
+              </button>
+              {codigoCopiadoMsg && (
+                <p role="status" style={{ fontSize: "0.75rem", color: "var(--primary-strong)", margin: "0.4rem 0 0", lineHeight: 1.4 }}>
+                  {codigoCopiadoMsg}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="pdf-bar" style={{ marginTop: "0.85rem" }}>
+            <BotaoBaixarPDF onPrint={() => window.print()} />
+          </div>
+        </aside>
+
+        <article className="study-card" style={{ display: "flex", flexDirection: "column", gap: "1.35rem" }}>
+          <header style={{ borderBottom: "1px solid var(--border)", paddingBottom: "1rem" }}>
+            <h1 style={{ fontSize: "1.45rem", fontWeight: 700, margin: "0 0 0.35rem" }}>
+              Termo de Consentimento Livre e Esclarecido (TCLE)
+            </h1>
+            <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", margin: 0 }}>
+              Para participantes com 18 anos ou mais · Resoluções CNS nº 466/2012 e nº 510/2016 · LGPD
+            </p>
+          </header>
+
+          <div className="tcle-pills no-print">
+            <div style={{ padding: "0.75rem", borderRadius: "12px", background: "var(--surface-muted)", border: "1px solid var(--border)" }}>
+              <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>Tempo médio</div>
+              <div style={{ fontSize: "0.9rem", fontWeight: 700, marginTop: "0.15rem" }}>{TEMPO_ESTIMADO}</div>
+            </div>
+            <div style={{ padding: "0.75rem", borderRadius: "12px", background: "var(--surface-muted)", border: "1px solid var(--border)" }}>
+              <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>Identificação</div>
+              <div style={{ fontSize: "0.9rem", fontWeight: 700, marginTop: "0.15rem" }}>Código sem nome</div>
+            </div>
+            <div style={{ padding: "0.75rem", borderRadius: "12px", background: "var(--surface-muted)", border: "1px solid var(--border)" }}>
+              <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-subtle)", textTransform: "uppercase" }}>Ética</div>
+              <div style={{ fontSize: "0.9rem", fontWeight: 700, marginTop: "0.15rem" }}>{STATUS_CEP_CURTO}</div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "1.35rem", fontSize: "0.92rem", lineHeight: 1.68 }}>
+            <div id="sec-1">
+              <Secao titulo="1. Apresentação da pesquisa">
+                <p>
+                  Você está sendo convidado(a) a participar, de forma voluntária, da pesquisa intitulada{" "}
+                  <em>“{TITULO_PESQUISA}”</em>, desenvolvida por {PESQUISADORA.nome}, mestranda do Programa de
+                  Pós-Graduação em Psicobiologia da Universidade de São Paulo, Ribeirão Preto, sob orientação do{" "}
+                  {PESQUISADORA.orientador}.
+                </p>
+                <p>Antes de decidir sobre sua participação, leia atentamente as informações abaixo. Em caso de dúvida, não hesite em perguntar.</p>
+              </Secao>
+            </div>
+
+            <div id="sec-2">
+              <Secao titulo="2. Objetivo da pesquisa">
+                <p>
+                  Esta pesquisa tem como objetivo investigar a relação entre comportamentos de busca de informações
+                  de saúde na internet (cybercondria), a ansiedade, a autoeficácia e os processos de tomada de
+                  decisão em pessoas com 18 anos ou mais. Busca-se compreender de que forma o uso excessivo ou ansioso
+                  de fontes digitais de saúde pode influenciar julgamentos e escolhas cotidianas.
+                </p>
+              </Secao>
+            </div>
+
+            <div id="sec-3">
+              <Secao titulo="3. Procedimentos">
+                <p>
+                  Podem participar pessoas com 18 anos ou mais. Este Termo é destinado a participantes com 18 anos ou mais.
+                </p>
+                <p>Caso concorde em participar, você realizará as etapas abaixo em uma única sessão online.</p>
+                <Lista
+                  itens={[
+                    "Questionário sociodemográfico, com informações como idade, gênero, cor ou raça, religião, escolaridade, ocupação, estado civil, renda familiar aproximada, estado onde mora (opcional), horas de uso da internet, frequência de busca de informações de saúde e tipo de acesso a serviços de saúde. Inclui também perguntas sobre saúde, como se você tem alguma condição crônica diagnosticada, se já recebeu diagnóstico de transtorno de ansiedade e se faz uso regular de medicamentos.",
+                    "Cyberchondria Severity Scale (CSS-33), escala de 33 itens sobre a busca de informações de saúde na internet e as reações a essa busca.",
+                    "Generalized Anxiety Disorder-7 (GAD-7), escala de 7 itens sobre sintomas de ansiedade percebidos nas últimas duas semanas.",
+                    "General Self-Efficacy Scale (GSE), escala de 10 itens sobre a confiança na própria capacidade de lidar com desafios.",
+                    "Iowa Gambling Task (IGT), tarefa em que você faz 100 escolhas entre quatro baralhos de cartas, com dinheiro fictício, tentando ganhar o máximo possível. Não envolve dinheiro real. A plataforma também registra tempos de resposta e movimentação do cursor ou toques na tela durante as escolhas.",
+                  ]}
+                />
+                <p>
+                  O tempo estimado de participação é de aproximadamente <strong>{TEMPO_ESTIMADO}</strong>. Não há
+                  respostas certas ou erradas. Responda com honestidade, de acordo com sua realidade. A pesquisa é
+                  realizada com um software desenvolvido especificamente para ela, de forma 100% online.
+                </p>
+              </Secao>
+            </div>
+
+            <div id="sec-4">
+              <Secao titulo="4. Riscos e desconfortos">
+                <p>
+                  Esta pesquisa apresenta riscos mínimos. Algumas perguntas tratam de sua saúde, de preocupações
+                  com saúde e de sintomas de ansiedade, o que pode gerar leve desconforto emocional. A tarefa do IGT
+                  também pode causar cansaço ou frustração, por envolver perdas fictícias. Você pode pausar ou
+                  interromper sua participação a qualquer momento, sem prejuízo, e pode deixar de responder a
+                  qualquer pergunta.
+                </p>
+                <p>
+                  Caso suas respostas na escala de ansiedade (GAD-7) indiquem sintomas que merecem atenção ou se, após
+                  participar, você sentir necessidade de conversar sobre o que sentiu, a tela final exibirá
+                  orientações de acolhimento com serviços gratuitos, como a Unidade Básica de Saúde (UBS) de
+                  referência e o Centro de Psicologia Aplicada (CPA) da FFCLRP-USP (Ribeirão Preto), cujo atendimento
+                  depende da disponibilidade de vagas e demanda de cada local, não cabendo à equipe de pesquisa
+                  garanti-lo. Você também pode entrar em contato com a pesquisadora pelo e-mail {PESQUISADORA.email}{" "}
+                  (prazo de resposta de {PESQUISADORA.prazoResposta}), que orientará sobre encaminhamentos
+                  disponíveis, sem realização de diagnóstico ou atendimento clínico. Em situação de urgência,
+                  procure o serviço de saúde mais próximo.
+                </p>
+                <p>
+                  Por se tratar de pesquisa online, existe também um risco, embora pequeno, de violação dos dados
+                  devido às limitações das tecnologias utilizadas. Para reduzir esse risco, os dados são armazenados
+                  em ambiente protegido por senha, com acesso restrito à equipe de pesquisa.
+                </p>
+                <p>Não há coleta de amostras biológicas, nem qualquer procedimento invasivo.</p>
+              </Secao>
+            </div>
+
+            <div id="sec-5">
+              <Secao titulo="5. Benefícios">
+                <p>
+                  Sua participação contribuirá para a produção de conhecimento científico sobre saúde digital e
+                  comportamento humano. Os resultados desta pesquisa poderão subsidiar intervenções e políticas de
+                  saúde pública relacionadas ao uso responsável da internet para fins de saúde. Não há benefício
+                  direto e imediato para o(a) participante.
+                </p>
+              </Secao>
+            </div>
+
+            <div id="sec-6">
+              <Secao titulo="6. Voluntariedade e direito de recusa">
+                <p>
+                  Sua participação é totalmente voluntária. Você tem plena liberdade para recusar-se a participar ou
+                  para retirar seu consentimento em qualquer fase da pesquisa, sem que isso acarrete qualquer
+                  penalidade, prejuízo ou constrangimento. Você dispõe de tempo para refletir sobre a participação e
+                  pode consultar outras pessoas antes de decidir.
+                </p>
+                <p>
+                  Para solicitar a exclusão de seus dados após o preenchimento, basta enviar um e-mail para{" "}
+                  {PESQUISADORA.email} informando seu código pessoal único
+                  {codigoConfirmado ? (
+                    <> (nesta sessão: <strong>{codigoConfirmado}</strong>)</>
+                  ) : (
+                    " (ex.: MAR0703-48)"
+                  )}
+                  . Sem esse código, poderá não ser possível localizar seu questionário individual, pois as respostas não ficam ligadas ao seu nome; nesse caso, a pesquisadora esclarecerá a impossibilidade técnica de exclusão dos dados.
+                </p>
+              </Secao>
+            </div>
+
+            <div id="sec-7">
+              <Secao titulo="7. Confidencialidade e sigilo">
+                <p>
+                  Todas as informações fornecidas são confidenciais. Os dados serão analisados de forma agregada e
+                  nenhuma informação que permita sua identificação pessoal será divulgada. As respostas são
+                  codificadas por um número de identificação e pelo seu código pessoal único, guardado apenas como
+                  resumo irreversível (hash SHA-256), que permite retomar a participação ou solicitar a exclusão sem
+                  armazenar seu nome. Esta pesquisa não pede seu nome, CPF ou endereço residencial nas respostas do
+                  estudo; caso deseje receber o resumo dos resultados ou convites para estudos futuros ao final, o
+                  e-mail opcional é guardado em registro separado, sem vínculo com suas respostas. Os arquivos com
+                  os dados brutos serão armazenados em ambiente protegido por senha, com acesso restrito à equipe de
+                  pesquisa, e mantidos por um período mínimo de 5 (cinco) anos, conforme a Resolução CNS n.º 510/2016.
+                </p>
+                <p>
+                  <strong>Limites da confidencialidade em ambiente virtual.</strong> As respostas são transmitidas
+                  pela internet e armazenadas em servidores de empresas terceiras que oferecem os serviços de
+                  hospedagem da plataforma e de banco de dados. A equipe de pesquisa adota medidas de segurança, como
+                  conexão criptografada, acesso restrito por senha e separação entre as respostas e eventuais dados de
+                  contato. Ainda assim, por se tratar de ambiente virtual, não é possível garantir sigilo absoluto,
+                  havendo risco de acesso indevido ou violação dos dados, situação que, caso ocorra, será comunicada
+                  aos participantes e ao Comitê de Ética. Para maior privacidade, recomenda-se responder em um
+                  dispositivo pessoal e fechar o navegador ao terminar.
+                </p>
+                <p>
+                  A plataforma também registra automaticamente informações técnicas de acesso, como tipo de
+                  dispositivo, navegador, sistema operacional, endereço IP e localização aproximada (país, estado e
+                  cidade), que servem para verificar o funcionamento do sistema, preservar a segurança da coleta e
+                  caracterizar o ambiente técnico da sessão. Se quiser saber os resultados da pesquisa quando forem
+                  publicados, basta solicitar pelo formulário opcional ao final ou pelo e-mail {PESQUISADORA.email}.
+                </p>
+                <p>
+                  As perguntas sobre cor ou raça, sobre religião e sobre saúde (condições de saúde, diagnósticos e
+                  uso de medicamentos) são consideradas dados sensíveis pela Lei Geral de Proteção de Dados (Lei n.º
+                  13.709/2018). As perguntas sobre cor ou raça e religião são usadas apenas para descrever o perfil
+                  da amostra participante, e não fazem parte das hipóteses desta pesquisa sobre cybercondria,
+                  ansiedade, autoeficácia ou tomada de decisão. As perguntas sobre saúde servem para descrever a
+                  amostra e para aplicar os critérios de exclusão da pesquisa. Você pode escolher a opção “Prefiro
+                  não informar” ou “Prefiro não responder” em qualquer uma delas, sem qualquer prejuízo à sua
+                  participação.
+                </p>
+              </Secao>
+            </div>
+
+            <div id="sec-8">
+              <Secao titulo="8. Ressarcimento e indenização">
+                <p>
+                  A participação nesta pesquisa não acarretará custos, nem haverá qualquer gratificação financeira.
+                  Em caso de despesas necessárias decorrentes da pesquisa, você será devidamente ressarcido pela
+                  pesquisadora responsável, mediante comprovação, como determina a Resolução CNS n.º 466/2012. Você
+                  também terá direito à indenização, caso sofra eventuais danos decorrentes da sua participação na
+                  pesquisa.
+                </p>
+              </Secao>
+            </div>
+
+            <div id="sec-9">
+              <Secao titulo="9. Contatos">
+                <p>
+                  Para informações, dúvidas ou solicitações relacionadas à pesquisa, entre em contato com a pesquisadora.{" "}
+                  {TEXTO_CEP_DUVIDAS}
+                </p>
+                <Contatos />
+                <p style={{ fontSize: "0.78rem", color: "var(--text-subtle)" }}>
+                  CONEP (Comissão Nacional de Ética em Pesquisa): SEPN 510, Norte, Bloco A, 3º Andar, Ed. Ex-INAN,
+                  Brasília-DF. CEP: 70750-521. Tel.: (61) 3315-5878/5879.
+                </p>
+              </Secao>
+            </div>
+
+            <div id="sec-10">
+              <Secao titulo="10. Registro do consentimento">
+                <p>
+                  Por se tratar de pesquisa online, o consentimento será registrado digitalmente. Ao marcar a opção
+                  abaixo e clicar no botão <strong>“SIM, ACEITO PARTICIPAR”</strong>, você estará manifestando seu
+                  consentimento para participar, de forma voluntária, após a leitura das informações contidas neste Termo.
+                </p>
+                <div style={{ paddingTop: "0.25rem" }}>
+                  <BotaoBaixarPDF onPrint={() => window.print()} />
+                </div>
+              </Secao>
+            </div>
+          </div>
+
+          <div
+            className="tcle-accept-card no-print"
+            style={{
+              marginTop: "0.5rem",
+              padding: "1.15rem",
+              borderRadius: "16px",
+              border: "1.5px solid var(--border-strong)",
+              background: "var(--surface-muted)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "1rem",
+            }}
+          >
+            <label style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", cursor: "pointer", fontSize: "0.9rem", lineHeight: 1.5 }}>
+              <input
+                type="checkbox"
+                checked={aceitouTermo}
+                onChange={(e) => setAceitouTermo(e.target.checked)}
+                style={{ width: "18px", height: "18px", marginTop: "0.2rem", accentColor: "var(--ready)" }}
+              />
+              <span>
+                Declaro que li as informações deste Termo de Consentimento Livre e Esclarecido (TCLE), esclareci minhas dúvidas e aceito participar voluntariamente desta pesquisa.
+              </span>
+            </label>
+
+            {error && (
+              <div
+                role="alert"
+                style={{
+                  padding: "0.75rem 0.95rem",
+                  borderRadius: "10px",
+                  border: "1px solid var(--danger)",
+                  background: "var(--danger-soft)",
+                  color: "var(--danger)",
+                  fontSize: "0.84rem",
+                  fontWeight: 600,
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+              <button type="button" onClick={() => setEtapa("idade")} className="btn-secondary-pill">
+                ← Voltar
+              </button>
+              <button
+                type="button"
+                onClick={handleAccept}
+                disabled={!aceitouTermo || loading}
+                className={`btn-primary ${aceitouTermo && !loading ? "is-ready" : ""}`}
+              >
+                {loading ? "Registrando aceite..." : "SIM, ACEITO PARTICIPAR →"}
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </StudyLayout>
+  );
+}

@@ -1,0 +1,132 @@
+import { projectId, publicAnonKey } from "/utils/supabase/info";
+import { storage, STORAGE_KEYS } from "./storage";
+
+const BASE = `https://${projectId}.supabase.co/functions/v1/make-server-ba772e44`;
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${publicAnonKey}`,
+      ...(path.startsWith("/admin/") && storage.get<string>(STORAGE_KEYS.ADMIN_TOKEN)
+        ? { "x-admin-token": storage.get<string>(STORAGE_KEYS.ADMIN_TOKEN) as string }
+        : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data as T;
+}
+
+// ─── Study API ───────────────────────────────────────────────────────────────
+
+export const studyApi = {
+  init: () =>
+    request<{ success: boolean; participantId: string; igtGroup: number; sessionStart: string }>(
+      "/study/init",
+      { method: "POST" }
+    ),
+
+  consent: (id: string, consentType: "adulto" = "adulto") =>
+    request<{ success: boolean }>(`/study/consent/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ consent_type: consentType }),
+    }),
+
+  saveSociodemographic: (id: string, data: Record<string, any>) =>
+    request<{ success: boolean }>(`/study/sociodemographic/${id}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  saveCSS33: (id: string, responses: Record<string, number>) =>
+    request<{ success: boolean; total_score: number }>(`/study/css33/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ responses }),
+    }),
+
+  saveGSE: (id: string, responses: Record<string, number>) =>
+    request<{ success: boolean; total_score: number }>(`/study/gse/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ responses }),
+    }),
+
+  saveGAD7: (id: string, responses: Record<string, number>) =>
+    request<{ success: boolean; total_score: number; needs_support: boolean }>(`/study/gad7/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ responses }),
+    }),
+
+  // Código pessoal único (ex.: MAR0703-48). O servidor gera o sufixo e guarda só o hash.
+  setCode: (id: string, code: string) =>
+    request<{ success: boolean; code: string }>(`/study/code/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+
+  resume: (code: string) =>
+    request<{
+      success: boolean;
+      participantId: string;
+      igtGroup: number;
+      sessionStart: string;
+      needsSupport: boolean;
+      steps: { consent: boolean; socio: boolean; css33: boolean; gad7: boolean; gse: boolean; igt: boolean; completed: boolean };
+    }>("/study/resume", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+
+  saveIGT: (id: string, trials: any[], finalBalance: number) =>
+    request<{ success: boolean }>(`/study/igt/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ trials, finalBalance }),
+    }),
+
+  complete: (id: string) =>
+    request<{ success: boolean; durationMinutes: number; needsSupport: boolean }>(`/study/complete/${id}`, {
+      method: "POST",
+    }),
+};
+
+// ─── Admin API ───────────────────────────────────────────────────────────────
+
+export const adminApi = {
+  login: (username: string, password: string) =>
+    request<{ success: boolean; token: string }>("/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+
+  metrics: () =>
+    request<any>("/admin/metrics"),
+
+  participants: () =>
+    request<any[]>("/admin/participants"),
+
+  sociodemographic: () =>
+    request<any[]>("/admin/sociodemographic"),
+
+  css33: () =>
+    request<any[]>("/admin/css33"),
+
+  gse: () =>
+    request<any[]>("/admin/gse"),
+
+  igtSummary: () =>
+    request<any[]>("/admin/igt-summary"),
+
+  igtTrials: (participantId?: string) =>
+    request<any[]>(`/admin/igt-trials${participantId ? `?participant=${participantId}` : ""}`),
+
+  analytics: () =>
+    request<any>("/admin/analytics"),
+
+  // ── DELETE participant (uso exclusivo para limpeza de testes em fase piloto) ──
+  deleteParticipant: (participantId: string) =>
+    request<{ success: boolean }>(`/admin/participants/${participantId}`, {
+      method: "DELETE",
+    }),
+};
