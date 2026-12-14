@@ -553,6 +553,40 @@ app.post("/make-server-ba772e44/study/complete/:id", async (c) => {
   }
 });
 
+app.post("/make-server-ba772e44/study/share/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const { error } = await requireValidParticipant(c, id, true);
+    if (error) return error;
+
+    const body = await c.req.json().catch(() => ({}));
+    const shareType = String(body?.share_type || "").trim();
+    if (!["link", "image", "image_download", "link_fallback"].includes(shareType)) {
+      return c.json({ success: false, error: "Tipo de compartilhamento inválido." }, 400);
+    }
+
+    const prev = ((await kv.get(`share:${id}`)) as Record<string, any> | null) || {};
+    const isLink = shareType === "link" || shareType === "link_fallback";
+    const isImage = shareType === "image" || shareType === "image_download";
+    const now = new Date().toISOString();
+
+    await kv.set(`share:${id}`, {
+      participant_id: id,
+      shared_link: Boolean(prev.shared_link) || isLink,
+      shared_image: Boolean(prev.shared_image) || isImage,
+      link_count: Number(prev.link_count || 0) + (isLink ? 1 : 0),
+      image_count: Number(prev.image_count || 0) + (isImage ? 1 : 0),
+      last_type: shareType,
+      updated_at: now,
+    });
+
+    return c.json({ success: true });
+  } catch (e) {
+    console.log("Error /study/share:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
 // ─── ADMIN ROUTES ─────────────────────────────────────────────────────────────
 
 app.post("/make-server-ba772e44/admin/login", async (c) => {
@@ -607,10 +641,40 @@ app.get("/make-server-ba772e44/admin/metrics", async (c) => {
   try {
     const participants = await kv.getByPrefix("participant:") as any[];
     const socioList = await kv.getByPrefix("socio:") as any[];
+    const shares = await kv.getByPrefix("share:") as any[];
     const total = participants.length;
     const completed = participants.filter(p => p.status === "completed").length;
     const durations = participants.filter(p => p.duration_minutes != null).map(p => p.duration_minutes as number);
     const avgDuration = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+
+    const validParticipantIds = new Set(participants.map(p => p.participant_id));
+    const shareByParticipant = new Map<string, any>();
+    shares.forEach(s => {
+      if (s?.participant_id && validParticipantIds.has(s.participant_id)) {
+        shareByParticipant.set(s.participant_id, s);
+      }
+    });
+    const shareRecords = Array.from(shareByParticipant.values());
+    const sharedAnyCount = shareRecords.filter(s => s.shared_link || s.shared_image).length;
+    const sharedLinkCount = shareRecords.filter(s => s.shared_link).length;
+    const sharedImageCount = shareRecords.filter(s => s.shared_image).length;
+    const sharedBothCount = shareRecords.filter(s => s.shared_link && s.shared_image).length;
+    const totalLinkClicks = shareRecords.reduce((sum, s) => sum + Number(s.link_count || 0), 0);
+    const totalImageClicks = shareRecords.reduce((sum, s) => sum + Number(s.image_count || 0), 0);
+    const denomCompleted = completed > 0 ? completed : 0;
+    const shareStats = {
+      sharedAnyCount,
+      sharedLinkCount,
+      sharedImageCount,
+      sharedBothCount,
+      totalLinkClicks,
+      totalImageClicks,
+      pctSharedAnyOverCompleted: denomCompleted > 0 ? Math.round((sharedAnyCount / denomCompleted) * 1000) / 10 : 0,
+      pctLinkOverCompleted: denomCompleted > 0 ? Math.round((sharedLinkCount / denomCompleted) * 1000) / 10 : 0,
+      pctImageOverCompleted: denomCompleted > 0 ? Math.round((sharedImageCount / denomCompleted) * 1000) / 10 : 0,
+      avgLinkPerCompleted: denomCompleted > 0 ? Math.round((totalLinkClicks / denomCompleted) * 100) / 100 : 0,
+      avgImagePerCompleted: denomCompleted > 0 ? Math.round((totalImageClicks / denomCompleted) * 100) / 100 : 0,
+    };
 
     const countBy = (arr: any[], key: string) => arr.reduce((acc: Record<string, number>, item) => {
       const val = item[key] || "Desconhecido";
@@ -644,6 +708,7 @@ app.get("/make-server-ba772e44/admin/metrics", async (c) => {
       states,
       healthcare,
       dailyCompletions,
+      shareStats,
     });
   } catch (e) {
     console.log("Error /admin/metrics:", e);
@@ -653,8 +718,26 @@ app.get("/make-server-ba772e44/admin/metrics", async (c) => {
 
 app.get("/make-server-ba772e44/admin/participants", async (c) => {
   try {
-    const data = await kv.getByPrefix("participant:");
-    return c.json(data);
+    const [data, shares] = await Promise.all([
+      kv.getByPrefix("participant:") as Promise<any[]>,
+      kv.getByPrefix("share:") as Promise<any[]>,
+    ]);
+    const shareMap = new Map<string, any>();
+    shares.forEach((s) => {
+      if (s?.participant_id) shareMap.set(s.participant_id, s);
+    });
+    const enriched = data.map((p) => {
+      const s = shareMap.get(p.participant_id);
+      return {
+        ...p,
+        shared_link: Boolean(s?.shared_link),
+        shared_image: Boolean(s?.shared_image),
+        share_link_count: Number(s?.link_count || 0),
+        share_image_count: Number(s?.image_count || 0),
+        share_last_at: s?.updated_at || null,
+      };
+    });
+    return c.json(enriched);
   } catch (e) {
     console.log("Error /admin/participants:", e);
     return c.json({ error: "Erro interno no servidor." }, 500);
@@ -678,6 +761,7 @@ app.delete("/make-server-ba772e44/admin/participants/:id", async (c) => {
       kv.del(`gad7:${id}`),
       kv.del(`gse:${id}`),
       kv.del(`igt_sum:${id}`),
+      kv.del(`share:${id}`),
     ]);
 
     const supabase = createClient(
