@@ -3,8 +3,8 @@ import { useStudyTheme } from "../utils/theme";
 
 function drawBrainSilhouette(octx: CanvasRenderingContext2D, w: number, h: number, shiftRatio: number) {
   const cx = w * shiftRatio;
-  const cy = h * 0.49;
-  const scale = Math.min((w * 0.72) / 205, (h * 0.78) / 172);
+  const cy = h * 0.48;
+  const scale = Math.min((w * 0.9) / 205, (h * 0.9) / 172);
 
   octx.save();
   octx.translate(cx, cy);
@@ -181,8 +181,8 @@ export function BrainCanvas() {
 
       readColors();
       const isDesktop = window.innerWidth >= 768;
-      const shiftRatio = isDesktop ? 0.53 : 0.5;
-      const cap = isDesktop ? 920 : 520;
+      const shiftRatio = 0.5;
+      const cap = isDesktop ? 1300 : 720;
       const pts = sampleBrain(cap, shiftRatio);
       count = pts.length;
 
@@ -366,8 +366,8 @@ export function BrainCanvas() {
   }, [theme]);
 
   return (
-    <div ref={stageRef} className="hero-stage">
-      <canvas ref={canvasRef} className="brain-canvas" aria-hidden="true" />
+    <div ref={stageRef} className="hero-stage brain-canvas-wrap" id="brain-wrap">
+      <canvas ref={canvasRef} id="brain-canvas" className="brain-canvas" aria-hidden="true" width={220} height={160} />
       <p className="hero-hint">Passe o dedo ou mouse no cérebro</p>
     </div>
   );
