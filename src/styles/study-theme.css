@@ -418,7 +418,7 @@
   max-width: 1040px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1.08fr 0.92fr;
+  grid-template-columns: 1fr 1.12fr;
   gap: 2rem;
   align-items: center;
 }
@@ -450,17 +450,19 @@
   max-width: 540px;
 }
 
-.hero-stage {
+.hero-stage,
+.brain-canvas-wrap {
   position: relative;
-  background: radial-gradient(circle at center, rgba(26, 151, 251, 0.16), rgba(7, 15, 29, 0.42));
-  border-radius: 22px;
-  min-height: 255px;
-  height: 285px;
-  overflow: hidden;
+  background: transparent;
+  border-radius: 0;
+  min-height: 340px;
+  height: 380px;
+  width: 100%;
+  overflow: visible;
   display: flex;
   align-items: flex-end;
-  justify-content: flex-end;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  justify-content: center;
+  border: none;
   touch-action: pan-y;
 }
 
@@ -476,9 +478,9 @@
   position: relative;
   z-index: 2;
   margin: 0;
-  padding: 0.6rem 0.9rem;
+  padding: 0.25rem 0.6rem;
   font-size: 0.76rem;
-  color: rgba(226, 232, 240, 0.85);
+  color: rgba(226, 232, 240, 0.78);
   pointer-events: none;
 }
 
@@ -1254,6 +1256,12 @@
   /* No mobile, não empurra a escala para baixo do painel lateral gigante */
   .scale-aside {
     display: none;
+  }
+
+  .hero-stage,
+  .brain-canvas-wrap {
+    min-height: 285px;
+    height: 315px;
   }
 
   .tcle-aside,
