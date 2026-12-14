@@ -38,7 +38,7 @@ interface Trial {
   input_type: string;
 }
 
-type Phase = "descanso" | "instructions" | "choosing" | "feedback" | "saving" | "results";
+type Phase = "instructions" | "choosing" | "feedback" | "saving" | "results";
 
 const REWARD_COUNT = 14;
 
@@ -118,7 +118,7 @@ function ClassicRedCardBackSvg() {
 
 export default function IGTPage() {
   const navigate = useNavigate();
-  const [phase, setPhase] = useState<Phase>("descanso");
+  const [phase, setPhase] = useState<Phase>("instructions");
   const [balance, setBalance] = useState(IGT_INITIAL_BALANCE);
   const [trials, setTrials] = useState<Trial[]>([]);
   const [pools, setPools] = useState<DeckPools>(() => initPools());
@@ -290,33 +290,9 @@ export default function IGTPage() {
     storage.set(STORAGE_KEYS.IGT_BALANCE, newBalance);
   };
 
-  if (phase === "descanso") {
-    return (
-      <StudyLayout currentStep="igt" substepCurrent={1} substepTotal={3} substepLabel="Pausa breve" narrow>
-        <div className="study-card" style={{ textAlign: "center", padding: "2rem 1.5rem" }}>
-          <span className="stage-pill">Última etapa do estudo</span>
-          <h1 style={{ fontSize: "1.55rem", fontWeight: 700, margin: "0.85rem 0 0.5rem" }}>
-            Respire um pouco antes do jogo final
-          </h1>
-          <p style={{ fontSize: "0.94rem", color: "var(--text-muted)", lineHeight: 1.65, maxWidth: "520px", margin: "0 auto 1.4rem" }}>
-            Você já concluiu todas as escalas escritas. A próxima etapa é o jogo de cartas (Iowa Gambling Task), que leva cerca de 5 a 10 minutos e não tem resposta certa ou errada.
-          </p>
-          <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <button type="button" onClick={() => navigate("/gse")} className="btn-secondary-pill">
-              ← Voltar para GSE
-            </button>
-            <button type="button" onClick={() => setPhase("instructions")} className="btn-primary is-ready">
-              Ver instruções do jogo →
-            </button>
-          </div>
-        </div>
-      </StudyLayout>
-    );
-  }
-
   if (phase === "instructions") {
     return (
-      <StudyLayout currentStep="igt" substepCurrent={2} substepTotal={3} substepLabel="Instruções" narrow>
+      <StudyLayout currentStep="igt" substepCurrent={1} substepTotal={2} substepLabel="Instruções" narrow>
         <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
           <div>
             <span className="stage-pill">Bechara et al. (1994)</span>
@@ -324,7 +300,7 @@ export default function IGTPage() {
               Iowa Gambling Task (IGT)
             </h1>
             <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", margin: 0 }}>
-              Leia as regras abaixo com calma antes de virar a primeira carta.
+              Respire com calma e leia as regras abaixo antes de virar a primeira carta.
             </p>
           </div>
 
@@ -374,8 +350,8 @@ export default function IGTPage() {
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <button type="button" onClick={() => setPhase("descanso")} className="btn-secondary-pill">
-              ← Voltar
+            <button type="button" onClick={() => navigate("/gse")} className="btn-secondary-pill">
+              ← Voltar para GSE
             </button>
             <button
               type="button"
@@ -436,7 +412,7 @@ export default function IGTPage() {
   if (phase === "results") {
     const netDiff = balance - IGT_INITIAL_BALANCE;
     return (
-      <StudyLayout currentStep="igt" substepCurrent={3} substepTotal={3} substepLabel="Jogo concluído" narrow>
+      <StudyLayout currentStep="igt" substepCurrent={2} substepTotal={2} substepLabel="Jogo concluído" narrow>
         <div className="victory-stage">
           <VictoryConfettiCanvas />
 
