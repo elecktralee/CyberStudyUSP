@@ -89,6 +89,12 @@ export const studyApi = {
     request<{ success: boolean; durationMinutes: number; needsSupport: boolean }>(`/study/complete/${id}`, {
       method: "POST",
     }),
+
+  recordShare: (id: string, shareType: "link" | "image" | "image_download" | "link_fallback") =>
+    request<{ success: boolean }>(`/study/share/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ share_type: shareType }),
+    }),
 };
 
 // ─── Admin API ───────────────────────────────────────────────────────────────
