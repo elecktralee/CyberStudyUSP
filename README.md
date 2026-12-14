@@ -1,7 +1,7 @@
 
   # Cybercondria & Tomada de Decisão
 
-  This is a code bundle for Cybercondria & Tomada de Decisão. The original project is available at https://www.figma.com/design/QVFfXmUekGpwWK2pCqMaEp/Cybercondria---Tomada-de-Decis%C3%A3o.
+  This is a code bundle for Cybercondria & Tomada de Decisão. The original project is available at https://www.figma.com/design/Cybercondria---Tomada-de-Decisao.
 
   ## Running the code
 
