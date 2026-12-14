@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { StudyLayout } from "./StudyLayout";
+import { PhoneScrollIcon, StudyLayout } from "./StudyLayout";
 import { useAutoScroll } from "../hooks/useAutoScroll";
 import { useEditGuards } from "../hooks/useBatchReveal";
 import { isStepComplete } from "../utils/storage";
@@ -11,6 +11,7 @@ export interface ScaleOption {
 
 interface PaginatedScaleShellProps {
   stepKey: "css33" | "gad7" | "gse";
+  toolName: string;
   title: string;
   citation: string;
   instructions: React.ReactNode;
@@ -35,6 +36,7 @@ const SCALE_SIDEBAR_ITEMS = [
 
 export function PaginatedScaleShell({
   stepKey,
+  toolName,
   title,
   citation,
   instructions,
@@ -54,6 +56,7 @@ export function PaginatedScaleShell({
   const [showErrors, setShowErrors] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [mapFilter, setMapFilter] = useState<"all" | "missing">("all");
+  const [reverseNextItem, setReverseNextItem] = useState<number | null>(null);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
   const itemRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
@@ -72,6 +75,11 @@ export function PaginatedScaleShell({
     };
   }, []);
 
+  useEffect(() => {
+    setReverseNextItem(null);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pageIdx]);
+
   const totalItems = items.length;
   const answeredCount = useMemo(
     () => items.filter((_, i) => `item_${i + 1}` in responses).length,
@@ -88,6 +96,7 @@ export function PaginatedScaleShell({
     () => currentSlice.filter((item) => !(`item_${item.itemNum}` in responses)),
     [currentSlice, responses]
   );
+  const pageComplete = pageMissing.length === 0;
 
   const findPageForItem = (itemNum: number): number => {
     const zeroIdx = itemNum - 1;
@@ -97,6 +106,7 @@ export function PaginatedScaleShell({
 
   const handleChoose = (itemNum: number, value: number) => {
     const wasAnswered = `item_${itemNum}` in responses;
+    const updated = { ...responses, [`item_${itemNum}`]: value };
     onSelect(itemNum, value);
 
     if (wasAnswered && isEditing(String(itemNum))) {
@@ -104,11 +114,33 @@ export function PaginatedScaleShell({
       return;
     }
 
+    let nextBelow: number | null = null;
     for (let next = itemNum + 1; next <= endIdx; next += 1) {
-      if (!(`item_${next}` in responses)) {
-        scrollToTarget(itemRefs.current[next] ?? null);
+      if (!(`item_${next}` in updated)) {
+        nextBelow = next;
         break;
       }
+    }
+
+    if (nextBelow !== null) {
+      setReverseNextItem(null);
+      scrollToTarget(itemRefs.current[nextBelow] ?? null);
+      return;
+    }
+
+    // Detecta preenchimento de baixo para cima (nenhum pendente abaixo, pendentes acima)
+    let nearestAbove: number | null = null;
+    for (let prev = itemNum - 1; prev >= startIdx + 1; prev -= 1) {
+      if (!(`item_${prev}` in updated)) {
+        nearestAbove = prev;
+        break;
+      }
+    }
+
+    if (nearestAbove !== null) {
+      setReverseNextItem(nearestAbove);
+    } else {
+      setReverseNextItem(null);
     }
   };
 
@@ -120,7 +152,6 @@ export function PaginatedScaleShell({
     }
     setShowErrors(false);
     setPageIdx((p) => Math.min(pages.length - 1, p + 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleFinish = async () => {
@@ -140,6 +171,14 @@ export function PaginatedScaleShell({
     await onSubmit();
   };
 
+  const handleTopOrContinue = () => {
+    if (pageIdx < pages.length - 1) {
+      handleNextPage();
+    } else {
+      handleFinish();
+    }
+  };
+
   const jumpToItem = (itemNum: number) => {
     openForEdit(String(itemNum));
     const targetPage = findPageForItem(itemNum);
@@ -154,31 +193,34 @@ export function PaginatedScaleShell({
     .map((_, i) => i + 1)
     .filter((num) => (mapFilter === "missing" ? !(`item_${num}` in responses) : true));
 
+  const scrollButtonTitle = pausedByManualScroll
+    ? "Rolagem pausada · tocar para retomar"
+    : autoScroll
+    ? "Rolagem automática ligada"
+    : "Rolagem automática desligada";
+
   return (
     <StudyLayout
       currentStep={stepKey}
+      toolName={toolName}
       substepCurrent={pageIdx + 1}
       substepTotal={pages.length}
-      substepLabel={pages.length > 1 ? `Bloco ${pageIdx + 1}` : "Bloco único"}
+      substepLabel={pages.length > 1 ? "Página" : "Bloco único"}
       headerRight={
-        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-          <button
-            type="button"
-            onClick={toggleAutoScroll}
-            className={`autoscroll-chip ${pausedByManualScroll ? "is-paused" : autoScroll ? "is-active" : ""}`}
-          >
-            {pausedByManualScroll ? "Rolagem pausada · Retomar" : autoScroll ? "Rolagem auto: ligada" : "Rolagem auto: desligada"}
-          </button>
-          {allAnswered && (
-            <button type="button" onClick={handleFinish} disabled={loading} className="btn-top-next">
-              {loading ? "Salvando..." : "Avançar →"}
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={toggleAutoScroll}
+          className={`scroll-icon-btn ${pausedByManualScroll ? "is-paused" : autoScroll ? "is-on" : ""}`}
+          aria-label={scrollButtonTitle}
+          aria-pressed={autoScroll && !pausedByManualScroll}
+          title={scrollButtonTitle}
+        >
+          <PhoneScrollIcon size={20} />
+        </button>
       }
     >
       <div className="scale-shell">
-        <aside className="scale-aside">
+        <aside className="scale-aside" aria-label="Progresso das escalas">
           <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--primary-strong)", textTransform: "uppercase", marginBottom: "0.6rem" }}>
             Escalas do estudo
           </div>
@@ -238,7 +280,7 @@ export function PaginatedScaleShell({
           </div>
         </aside>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}>
           {!isOnline && (
             <div className="net-banner" role="status">
               <span>
@@ -248,16 +290,33 @@ export function PaginatedScaleShell({
           )}
 
           <div className="study-card">
-            <h1 style={{ fontSize: "1.4rem", fontWeight: 700, margin: "0 0 0.25rem" }}>{title}</h1>
-            <p style={{ fontSize: "0.8rem", color: "var(--text-subtle)", margin: "0 0 0.9rem" }}>{citation}</p>
+            <div className="title-action-row">
+              <h1 style={{ fontSize: "1.32rem", fontWeight: 700, margin: 0 }}>{title}</h1>
+              {pageComplete && (
+                <button
+                  type="button"
+                  onClick={handleTopOrContinue}
+                  disabled={loading}
+                  className="btn-top-next"
+                  aria-label={pageIdx < pages.length - 1 ? "Avançar para a próxima página" : submitLabel}
+                  title={pageIdx < pages.length - 1 ? "Próxima página" : submitLabel}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                    <polyline points="12 5 19 12 12 19" />
+                  </svg>
+                </button>
+              )}
+            </div>
+            <p style={{ fontSize: "0.78rem", color: "var(--text-subtle)", margin: "0.25rem 0 0.75rem" }}>{citation}</p>
             <div
               style={{
-                padding: "0.9rem 1rem",
+                padding: "0.85rem 0.95rem",
                 borderRadius: "14px",
                 background: "var(--surface-muted)",
                 border: "1px solid var(--border)",
-                fontSize: "0.88rem",
-                lineHeight: 1.58,
+                fontSize: "0.86rem",
+                lineHeight: 1.55,
               }}
             >
               {instructions}
@@ -372,6 +431,22 @@ export function PaginatedScaleShell({
             );
           })}
 
+          {reverseNextItem !== null && (
+            <div className="cs-continue-float">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  const target = reverseNextItem;
+                  setReverseNextItem(null);
+                  itemRefs.current[target]?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }}
+              >
+                Continuar · Ir para o item {reverseNextItem} ↑
+              </button>
+            </div>
+          )}
+
           {apiError && (
             <div
               role="alert"
@@ -393,45 +468,58 @@ export function PaginatedScaleShell({
             className="study-card"
             style={{
               display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
+              flexDirection: "column",
               gap: "0.75rem",
-              flexWrap: "wrap",
             }}
           >
-            <button
-              type="button"
-              onClick={() => {
-                if (pageIdx > 0) {
-                  setPageIdx((p) => p - 1);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                } else {
-                  onBack();
-                }
-              }}
-              className="btn-secondary-pill"
-            >
-              {pageIdx > 0 ? "← Bloco anterior" : backLabel}
-            </button>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (pageIdx > 0) {
+                    setPageIdx((p) => p - 1);
+                  } else {
+                    onBack();
+                  }
+                }}
+                className="btn-secondary-pill"
+              >
+                {pageIdx > 0 ? "← Página anterior" : backLabel}
+              </button>
 
-            {pageIdx < pages.length - 1 ? (
+              {pageIdx < pages.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={handleNextPage}
+                  className={`btn-primary ${pageComplete ? "is-ready" : ""}`}
+                >
+                  Próxima página ({pageIdx + 2}/{pages.length}) →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleFinish}
+                  disabled={loading}
+                  className={`btn-primary ${allAnswered && !loading ? "is-ready" : ""}`}
+                >
+                  {loading ? "Salvando respostas..." : submitLabel}
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
+              <span>
+                {answeredCount}/{totalItems} itens respondidos nesta escala
+              </span>
               <button
                 type="button"
-                onClick={handleNextPage}
-                className={`btn-primary ${pageMissing.length === 0 ? "is-ready" : ""}`}
+                onClick={() => setShowMap((v) => !v)}
+                className="inline-link"
+                style={{ fontSize: "0.8rem" }}
               >
-                Próximo bloco ({pageIdx + 2}/{pages.length}) →
+                {showMap ? "Fechar mapa de respostas" : "Ver mapa de respostas"}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleFinish}
-                disabled={loading}
-                className={`btn-primary ${allAnswered && !loading ? "is-ready" : ""}`}
-              >
-                {loading ? "Salvando respostas..." : submitLabel}
-              </button>
-            )}
+            </div>
           </div>
         </div>
       </div>
