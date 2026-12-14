@@ -543,9 +543,10 @@
 
 .ibro-why {
   margin-top: 2rem;
-  padding: 2.5rem 1.25rem;
+  padding: 2.25rem 1.25rem;
   background: var(--cs-band);
   color: var(--cs-band-ink);
+  border-top: 4px solid var(--primary);
 }
 
 .ibro-why-inner {
@@ -690,6 +691,7 @@
 }
 
 .ibro-faq {
+  width: 100%;
   display: grid;
   grid-template-columns: 1fr 1.6fr;
   gap: 2rem;
@@ -697,11 +699,14 @@
 }
 
 .faq-list {
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
 .cs-details {
+  width: 100%;
   background: transparent;
   border: none;
   border-top: 1px solid var(--border);
@@ -714,6 +719,7 @@
 }
 
 .cs-details summary {
+  width: 100%;
   cursor: pointer;
   list-style: none;
   font-weight: 700;
@@ -779,6 +785,81 @@
   background: var(--cs-band);
   color: var(--cs-band-ink);
   font-size: 0.8rem;
+}
+
+.ibro-footer-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Ajustes especificos de desktop (PC >= 901px), mantendo mobile intacto */
+@media (min-width: 901px) {
+  .ibro-hero-top-actions,
+  .ibro-hero-grid,
+  .overlap-wrap,
+  .ibro-why-inner,
+  .ibro-section,
+  .ibro-footer-inner {
+    max-width: 1360px;
+  }
+
+  .overlap-wrap,
+  .ibro-section,
+  .ibro-why,
+  .ibro-footer {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+
+  .ibro-why-inner {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .trio-card {
+    padding: 1.5rem 1.65rem;
+  }
+
+  .trio-illus {
+    width: 56px;
+  }
+
+  .why-paragraphs {
+    max-width: none;
+  }
+
+  .step-tile {
+    padding: 0.95rem 1.15rem;
+    gap: 0.48rem;
+    border-radius: 14px;
+  }
+
+  .tile-illus {
+    width: 44px;
+  }
+
+  .tile-label,
+  .tile-num {
+    font-size: 0.88rem;
+  }
+
+  .tile-meta {
+    font-size: 0.78rem;
+  }
+
+  .ibro-closing {
+    padding: 1.4rem 1.65rem;
+  }
+
+  .ibro-closing-actions {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+  }
 }
 
 /* Gate + TCLE */
