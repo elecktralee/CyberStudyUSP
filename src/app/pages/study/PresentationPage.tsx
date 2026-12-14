@@ -85,17 +85,17 @@ const WORKFLOW_TILES = [
     meta: "Escolha do baralho + 100 jogadas",
     icon: (
       <svg viewBox="0 0 96 80" className="w-full h-auto" aria-hidden="true">
-        <ellipse cx="48" cy="44" rx="40" ry="30" fill="var(--cs-mark)" />
-        <rect x="9" y="28" width="18" height="28" rx="3" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2" />
-        <text x="18" y="46" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">1</text>
-        <rect x="29" y="28" width="18" height="28" rx="3" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2" />
-        <text x="38" y="46" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">2</text>
-        <g transform="rotate(-6 58 44)">
-          <rect x="49" y="22" width="18" height="28" rx="3" fill="var(--cs-link)" stroke="currentColor" strokeWidth="2" />
-          <text x="58" y="40" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--cs-sheet)">3</text>
+        <ellipse cx="48" cy="42" rx="42" ry="33" fill="var(--cs-mark)" />
+        <rect x="6" y="23" width="20" height="35" rx="3.5" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2.1" />
+        <text x="16" y="45" textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor">1</text>
+        <rect x="28" y="23" width="20" height="35" rx="3.5" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2.1" />
+        <text x="38" y="45" textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor">2</text>
+        <g transform="rotate(-6 58 40)">
+          <rect x="49" y="17" width="20" height="35" rx="3.5" fill="var(--cs-link)" stroke="currentColor" strokeWidth="2.1" />
+          <text x="59" y="39" textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--cs-sheet)">3</text>
         </g>
-        <rect x="69" y="28" width="18" height="28" rx="3" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2" />
-        <text x="78" y="46" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">4</text>
+        <rect x="70" y="23" width="20" height="35" rx="3.5" fill="var(--cs-sheet)" stroke="currentColor" strokeWidth="2.1" />
+        <text x="80" y="45" textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor">4</text>
       </svg>
     ),
   },
