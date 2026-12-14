@@ -497,16 +497,7 @@ export default function PresentationPage() {
       </section>
 
       <footer className="ibro-footer">
-        <div
-          style={{
-            maxWidth: "1040px",
-            margin: "0 auto",
-            display: "flex",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "0.5rem",
-          }}
-        >
+        <div className="ibro-footer-inner">
           <span>{STATUS_CEP}</span>
           <span>Contato: {PESQUISADORA.email}</span>
         </div>
