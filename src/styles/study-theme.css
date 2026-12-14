@@ -513,7 +513,7 @@
 }
 
 .trio-illus {
-  width: 82px;
+  width: 90px;
   color: var(--text);
 }
 
@@ -629,7 +629,7 @@
 }
 
 .step-tile > .tile-illus {
-  width: 80px;
+  width: 88px;
   color: var(--text);
 }
 
@@ -697,6 +697,8 @@
 
 .ibro-faq {
   width: 100%;
+  box-sizing: border-box;
+  padding-inline: 0.5rem;
   display: grid;
   grid-template-columns: 1fr 1.6fr;
   gap: 2rem;
@@ -831,7 +833,7 @@
   }
 
   .trio-illus {
-    width: 56px;
+    width: 64px;
   }
 
   .why-paragraphs {
@@ -845,7 +847,7 @@
   }
 
   .step-tile > .tile-illus {
-    width: 44px;
+    width: 64px;
   }
 
   .tile-label,
