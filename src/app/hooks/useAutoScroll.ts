@@ -30,6 +30,7 @@ export function useAutoScroll(initialEnabled = true): UseAutoScrollResult {
       if (Date.now() < programScrollUntilRef.current) return;
       if (autoScroll && !pausedByManualScroll) {
         setPausedByManualScroll(true);
+        showHint("Rolagem manual assumida · automática pausada");
       }
     };
 
@@ -40,7 +41,7 @@ export function useAutoScroll(initialEnabled = true): UseAutoScrollResult {
       window.removeEventListener("touchmove", handleManualInterrupt);
       if (timerRef.current) window.clearTimeout(timerRef.current);
     };
-  }, [autoScroll, pausedByManualScroll]);
+  }, [autoScroll, pausedByManualScroll, showHint]);
 
   const scrollToTarget = useCallback(
     (element: HTMLElement | null) => {
@@ -57,13 +58,13 @@ export function useAutoScroll(initialEnabled = true): UseAutoScrollResult {
     if (pausedByManualScroll) {
       setPausedByManualScroll(false);
       setAutoScroll(true);
-      showHint("Rolagem automática retomada");
+      showHint("Rolagem automática ligada");
       return;
     }
     const next = !autoScroll;
     setAutoScroll(next);
     setPausedByManualScroll(false);
-    showHint(next ? "Rolagem automática ativada" : "Rolagem automática desativada");
+    showHint(next ? "Rolagem automática ligada" : "Rolagem automática desligada");
   }, [autoScroll, pausedByManualScroll, showHint]);
 
   const setAutoScrollEnabled = useCallback((next: boolean) => {
@@ -72,7 +73,7 @@ export function useAutoScroll(initialEnabled = true): UseAutoScrollResult {
   }, []);
 
   const notifyPausedForEdit = useCallback(
-    (label = "Modo revisão: rolagem automática pausada enquanto você ajusta") => {
+    (label = "Modo revisão · rolagem automática pausada") => {
       showHint(label);
     },
     [showHint]
