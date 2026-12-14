@@ -549,12 +549,16 @@
 .ibro-why-inner {
   max-width: 1040px;
   margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 2rem;
+  align-items: start;
 }
 
 .why-heading {
   font-size: 1.4rem;
   font-weight: 700;
-  margin: 0 0 0.9rem;
+  margin: 0;
 }
 
 .why-paragraphs {
@@ -608,6 +612,12 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  min-width: 0;
+}
+
+.step-tile > div {
+  min-width: 0;
+  width: 100%;
 }
 
 .tile-illus {
@@ -616,24 +626,19 @@
 }
 
 .tile-label {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
+  display: block;
   font-weight: 700;
   font-size: 0.92rem;
+  line-height: 1.32;
+  overflow-wrap: break-word;
 }
 
 .tile-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--primary-soft);
+  display: inline;
   color: var(--primary-strong);
-  font-size: 0.78rem;
-  flex-shrink: 0;
+  font-weight: 800;
+  font-size: 0.92rem;
+  margin-right: 0.35rem;
 }
 
 .tile-meta {
@@ -657,6 +662,7 @@
 }
 
 .likert-demo-btn {
+  min-width: 0;
   padding: 0.65rem 0.35rem;
   border-radius: 12px;
   border: 1.5px solid var(--border);
@@ -664,6 +670,9 @@
   color: var(--text);
   font-size: 0.76rem;
   font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  hyphens: manual;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -678,17 +687,55 @@
   color: #ffffff;
 }
 
+.ibro-faq {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 2rem;
+  align-items: start;
+}
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+}
+
 .cs-details {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 0.95rem 1.1rem;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 0.95rem 0;
+}
+
+.cs-details:last-child {
+  border-bottom: 1px solid var(--border);
 }
 
 .cs-details summary {
   cursor: pointer;
+  list-style: none;
   font-weight: 700;
-  font-size: 0.94rem;
+  font-size: 0.96rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cs-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.cs-details summary::after {
+  content: "+";
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--primary-strong);
+  flex-shrink: 0;
+}
+
+.cs-details[open] summary::after {
+  content: "−";
 }
 
 .cs-details .faq-body {
@@ -714,6 +761,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.ibro-closing-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
   flex-wrap: wrap;
 }
 
@@ -767,6 +821,46 @@
   border-radius: 18px;
   padding: 1rem;
   box-shadow: var(--card-shadow);
+}
+
+.tcle-toc-toggle {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--primary-strong);
+  text-transform: uppercase;
+  text-align: left;
+}
+
+.tcle-aside-center {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tcle-aside-center .pdf-bar,
+.tcle-aside-center.pdf-bar {
+  width: 100%;
+  justify-content: center;
+}
+
+.tcle-body p {
+  text-align: justify;
+  hyphens: auto;
+}
+
+.tcle-body .tcle-contacts p {
+  text-align: left;
+  hyphens: none;
 }
 
 .tcle-toc-link {
@@ -1133,10 +1227,28 @@
   .ibro-hero-grid,
   .trio-card,
   .steps-tiles,
+  .ibro-why-inner,
+  .ibro-faq,
   .tcle-shell,
   .scale-shell,
   .end-shell {
     grid-template-columns: 1fr;
+  }
+
+  .ibro-why-inner,
+  .ibro-faq {
+    gap: 1rem;
+  }
+
+  .ibro-closing {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .ibro-closing-actions {
+    justify-content: center;
+    width: 100%;
   }
 
   /* No mobile, não empurra a escala para baixo do painel lateral gigante */
@@ -1175,14 +1287,24 @@
     gap: 0.65rem;
   }
 
+  .step-tile {
+    padding: 0.85rem 0.72rem;
+  }
+
+  .tile-label,
+  .tile-num {
+    font-size: 0.84rem;
+  }
+
   .likert-demo-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.3rem;
+    gap: 0.25rem;
   }
 
   .likert-demo-btn {
-    font-size: 0.68rem;
-    padding: 0.5rem 0.15rem;
+    font-size: 0.62rem;
+    padding: 0.45rem 0.14rem;
+    border-radius: 10px;
   }
 
   /* IGT: 4 cartas lado a lado em 1 linha única, compactas no mobile */
