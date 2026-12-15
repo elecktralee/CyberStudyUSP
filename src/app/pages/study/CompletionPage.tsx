@@ -50,7 +50,7 @@ export default function CompletionPage() {
   const [fallbackAsset, setFallbackAsset] = useState<InviteCardAsset | null>(null);
 
   const anyOptin = summaryOptin || futureOptin;
-  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/` : "";
+  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/?src=indicacao` : "";
   const fullInviteText = `${SHARE_TEXT} ${shareUrl}`;
 
   // Pré-gera o card 900x1030 e remove rascunhos locais se tudo já estiver sincronizado
