@@ -48,7 +48,6 @@ export default function CSS33Page() {
     try {
       await studyApi.saveCSS33(id, responses);
       markStepComplete("css33");
-      storage.remove(STORAGE_KEYS.CSS33);
       navigate("/gad7");
     } catch (err) {
       if (isNetworkError(err)) {

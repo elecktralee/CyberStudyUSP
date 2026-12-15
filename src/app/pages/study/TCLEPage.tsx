@@ -553,11 +553,10 @@ export default function TCLEPage() {
                   dispositivo pessoal e fechar o navegador ao terminar.
                 </p>
                 <p>
-                  A plataforma também registra automaticamente informações técnicas de acesso, como tipo de
-                  dispositivo, navegador, sistema operacional, endereço IP e localização aproximada (país, estado e
-                  cidade), que servem para verificar o funcionamento do sistema, preservar a segurança da coleta e
-                  caracterizar o ambiente técnico da sessão. Se quiser saber os resultados da pesquisa quando forem
-                  publicados, basta solicitar pelo formulário opcional ao final ou pelo e-mail {PESQUISADORA.email}.
+                  A plataforma também registra automaticamente informações técnicas de acesso, como o tipo de
+                  dispositivo e o navegador utilizados, que servem apenas para verificar o funcionamento do sistema. Se
+                  quiser saber os resultados da pesquisa quando forem publicados, basta solicitar pelo formulário
+                  opcional ao final ou pelo e-mail {PESQUISADORA.email}.
                 </p>
                 <p>
                   As perguntas sobre cor ou raça, sobre religião e sobre saúde (condições de saúde, diagnósticos e

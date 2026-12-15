@@ -42,7 +42,6 @@ export default function GAD7Page() {
       const res = await studyApi.saveGAD7(id, responses);
       storage.set(STORAGE_KEYS.GAD7_SUPPORT, Boolean(res.needs_support));
       markStepComplete("gad7");
-      storage.remove(STORAGE_KEYS.GAD7);
       navigate("/gse");
     } catch (err) {
       if (isNetworkError(err)) {

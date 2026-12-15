@@ -1,12 +1,14 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { BrainCanvas } from "../../components/BrainCanvas";
 import { PESQUISADORA, STATUS_CEP, STATUS_CEP_CURTO, TEMPO_ESTIMADO } from "../../config/study";
 import { studyApi } from "../../utils/api";
 import {
+  captureTrafficSourceFromUrl,
   clearStudyData,
   getNextPendingRoute,
   getParticipantId,
+  getTrafficSource,
   STORAGE_KEYS,
   storage,
 } from "../../utils/storage";
@@ -119,13 +121,18 @@ export default function PresentationPage() {
     code: string;
   } | null>(null);
 
+  useEffect(() => {
+    captureTrafficSourceFromUrl();
+  }, []);
+
   const startBrandNewSession = async () => {
     setLoading(true);
     setError("");
     setExistingSessionPrompt(null);
     try {
+      const src = captureTrafficSourceFromUrl() || getTrafficSource();
       clearStudyData(true);
-      const res = await studyApi.init();
+      const res = await studyApi.init(src);
       storage.set(STORAGE_KEYS.PARTICIPANT_ID, res.participantId);
       storage.set(STORAGE_KEYS.IGT_GROUP, res.igtGroup);
       storage.set(STORAGE_KEYS.SESSION_START, res.sessionStart);
@@ -238,53 +245,90 @@ export default function PresentationPage() {
 
             {existingSessionPrompt && (
               <div
-                role="dialog"
-                aria-label="Participação em andamento neste aparelho"
                 style={{
-                  marginTop: "1rem",
-                  padding: "1rem",
-                  borderRadius: "16px",
-                  border: "1.5px solid #38bdf8",
-                  background: "rgba(15, 28, 48, 0.92)",
-                  color: "#f8fafc",
+                  position: "fixed",
+                  inset: 0,
+                  zIndex: 60,
+                  background: "rgba(7, 15, 29, 0.72)",
+                  backdropFilter: "blur(4px)",
                   display: "flex",
-                  flexDirection: "column",
-                  gap: "0.7rem",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "1rem",
                 }}
+                onClick={() => setExistingSessionPrompt(null)}
               >
-                <div style={{ fontWeight: 700, fontSize: "0.92rem" }}>
-                  Participação anterior em andamento neste aparelho
-                  {existingSessionPrompt.code ? ` (${existingSessionPrompt.code})` : ""}
-                </div>
-                <p style={{ margin: 0, fontSize: "0.84rem", color: "#cbd5e1", lineHeight: 1.5 }}>
-                  Se duas pessoas estiverem respondendo no mesmo celular ou computador, escolha começar do zero para não misturar as respostas.
-                </p>
-                <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(existingSessionPrompt.nextRoute)}
-                    className="btn-primary is-ready"
-                    style={{ fontSize: "0.84rem", padding: "0.65rem 1.05rem" }}
-                  >
-                    Sou a mesma pessoa · Continuar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={startBrandNewSession}
-                    disabled={loading}
-                    style={{
-                      fontSize: "0.84rem",
-                      padding: "0.65rem 1.05rem",
-                      borderRadius: "999px",
-                      border: "1px solid rgba(255,255,255,0.28)",
-                      background: "transparent",
-                      color: "#f8fafc",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Outra pessoa · Começar do zero
-                  </button>
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Participação em andamento neste aparelho"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    width: "100%",
+                    maxWidth: "460px",
+                    padding: "1.25rem",
+                    borderRadius: "18px",
+                    border: "1.5px solid #38bdf8",
+                    background: "rgba(15, 28, 48, 0.98)",
+                    color: "#f8fafc",
+                    boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.85rem",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" }}>
+                    <div style={{ fontWeight: 700, fontSize: "0.98rem", lineHeight: 1.35 }}>
+                      Participação anterior em andamento neste aparelho
+                      {existingSessionPrompt.code ? ` (${existingSessionPrompt.code})` : ""}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Fechar aviso"
+                      onClick={() => setExistingSessionPrompt(null)}
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        color: "#94a3b8",
+                        fontSize: "1.1rem",
+                        lineHeight: 1,
+                        cursor: "pointer",
+                        padding: "0.15rem 0.35rem",
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <p style={{ margin: 0, fontSize: "0.86rem", color: "#cbd5e1", lineHeight: 1.5 }}>
+                    Se duas pessoas estiverem respondendo no mesmo celular ou computador, escolha começar do zero para não misturar as respostas.
+                  </p>
+                  <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(existingSessionPrompt.nextRoute)}
+                      className="btn-primary is-ready"
+                      style={{ fontSize: "0.84rem", padding: "0.65rem 1.05rem" }}
+                    >
+                      Sou a mesma pessoa · Continuar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={startBrandNewSession}
+                      disabled={loading}
+                      style={{
+                        fontSize: "0.84rem",
+                        padding: "0.65rem 1.05rem",
+                        borderRadius: "999px",
+                        border: "1px solid rgba(255,255,255,0.28)",
+                        background: "transparent",
+                        color: "#f8fafc",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Outra pessoa · Começar do zero
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

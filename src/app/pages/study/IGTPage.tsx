@@ -537,9 +537,14 @@ export default function IGTPage() {
   }
 
   const netFromStart = balance - IGT_INITIAL_BALANCE;
-  const trialInBlock = trials.length === 0 ? 0 : ((trials.length - 1) % 20) + 1;
+  const trialInBlock =
+    trials.length === 0
+      ? 0
+      : phase === "choosing"
+        ? trials.length % 20
+        : ((trials.length - 1) % 20) + 1;
   const balancePct = Math.max(8, Math.min(96, Math.round((balance / (IGT_INITIAL_BALANCE * 2)) * 100)));
-  const blockPct = Math.max(5, Math.round((trialInBlock / 20) * 100));
+  const blockPct = trialInBlock === 0 ? 0 : Math.max(5, Math.round((trialInBlock / 20) * 100));
 
   return (
     <StudyLayout

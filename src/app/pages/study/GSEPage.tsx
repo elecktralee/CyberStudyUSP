@@ -43,7 +43,6 @@ export default function GSEPage() {
     try {
       await studyApi.saveGSE(id, responses);
       markStepComplete("gse");
-      storage.remove(STORAGE_KEYS.GSE);
       navigate("/igt");
     } catch (err) {
       if (isNetworkError(err)) {
