@@ -23,10 +23,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 // ─── Study API ───────────────────────────────────────────────────────────────
 
 export const studyApi = {
-  init: () =>
+  init: (src?: string | null) =>
     request<{ success: boolean; participantId: string; igtGroup: number; sessionStart: string }>(
       "/study/init",
-      { method: "POST" }
+      {
+        method: "POST",
+        ...(src ? { body: JSON.stringify({ src }) } : {}),
+      }
     ),
 
   consent: (id: string, consentType: "adulto" = "adulto") =>

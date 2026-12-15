@@ -50,7 +50,36 @@ export const STORAGE_KEYS = {
   PERSONAL_CODE: "cs_personal_code",
   PENDING_SYNC: "cs_pending_sync",
   THEME: "cs_theme",
+  TRAFFIC_SOURCE: "cs_traffic_src",
 };
+
+export function sanitizeTrafficSource(raw: unknown): string | null {
+  const cleaned = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "")
+    .slice(0, 40);
+  return cleaned || null;
+}
+
+export function captureTrafficSourceFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = sanitizeTrafficSource(params.get("src"));
+    if (fromUrl) {
+      storage.set(STORAGE_KEYS.TRAFFIC_SOURCE, fromUrl);
+      return fromUrl;
+    }
+  } catch {
+    // ignora falha de URLSearchParams
+  }
+  return getTrafficSource();
+}
+
+export function getTrafficSource(): string | null {
+  return sanitizeTrafficSource(storage.get<string>(STORAGE_KEYS.TRAFFIC_SOURCE));
+}
 
 interface ScopedEnvelope<T> {
   ownerId: string;
