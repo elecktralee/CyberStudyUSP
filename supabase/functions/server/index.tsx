@@ -864,6 +864,45 @@ app.get("/make-server-ba772e44/admin/metrics", async (c) => {
       }
     });
 
+    const channelMap = new Map<string, {
+      src: string;
+      entradas: number;
+      concluidos: number;
+      emProgresso: number;
+      compartilharam: number;
+      sharedLink: number;
+      sharedImage: number;
+    }>();
+    participants.forEach((p) => {
+      const ch = sanitizeSrc(p.src) || "direto";
+      const cur = channelMap.get(ch) || {
+        src: ch,
+        entradas: 0,
+        concluidos: 0,
+        emProgresso: 0,
+        compartilharam: 0,
+        sharedLink: 0,
+        sharedImage: 0,
+      };
+      cur.entradas += 1;
+      if (p.status === "completed") {
+        cur.concluidos += 1;
+        const sh = shareByParticipant.get(p.participant_id);
+        if (sh && (sh.shared_link || sh.shared_image)) cur.compartilharam += 1;
+        if (sh?.shared_link) cur.sharedLink += 1;
+        if (sh?.shared_image) cur.sharedImage += 1;
+      } else {
+        cur.emProgresso += 1;
+      }
+      channelMap.set(ch, cur);
+    });
+    const channelStats = Array.from(channelMap.values())
+      .map((c) => ({
+        ...c,
+        taxaConclusao: c.entradas > 0 ? Math.round((c.concluidos / c.entradas) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.entradas - a.entradas);
+
     return c.json({
       total,
       completed,
@@ -877,6 +916,7 @@ app.get("/make-server-ba772e44/admin/metrics", async (c) => {
       healthcare,
       dailyCompletions,
       shareStats,
+      channelStats,
     });
   } catch (e) {
     console.log("Error /admin/metrics:", e);
