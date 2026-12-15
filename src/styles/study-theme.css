@@ -944,14 +944,18 @@
   justify-content: center;
 }
 
-.tcle-body p {
+.tcle-body p,
+.tcle-body li > span:last-child {
   text-align: justify;
   hyphens: auto;
+  -webkit-hyphens: auto;
+  overflow-wrap: break-word;
 }
 
 .tcle-body .tcle-contacts p {
   text-align: left;
   hyphens: none;
+  -webkit-hyphens: none;
 }
 
 .tcle-toc-link {

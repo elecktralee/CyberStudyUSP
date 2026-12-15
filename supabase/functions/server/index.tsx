@@ -354,7 +354,8 @@ app.post("/make-server-ba772e44/study/code/:id", async (c) => {
     );
     return c.json({ success: true, code: fullCode });
   } catch (e) {
-    console.log("Error /study/code:", e);
+    const detail = e instanceof Error ? (e.stack || e.message) : e;
+    console.log("Error /study/code:", detail, "| id:", c.req.param("id"));
     return c.json({ success: false, error: "Erro interno no servidor." }, 500);
   }
 });
@@ -646,6 +647,7 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
         response_time_ms: trial.response_time_ms || 0,
         mouse_hovers: trial.mouse_hovers ?? [],
         hover_switches: trial.hover_switches ?? 0,
+        selection_switches: trial.selection_switches ?? 0,
         advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
         input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
         created_at: now,

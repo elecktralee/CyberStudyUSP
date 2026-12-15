@@ -71,7 +71,20 @@ export default function TCLEPage() {
     setGateError("");
     try {
       const id = requireParticipant();
-      const res = await studyApi.setCode(id, codigoPreview);
+      let res: { success: boolean; code: string } | null = null;
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          res = await studyApi.setCode(id, codigoPreview);
+          break;
+        } catch (err) {
+          lastErr = err;
+          const m = err instanceof Error ? err.message : "";
+          if (m === "Este participante já tem um código pessoal definido.") throw err;
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      if (!res) throw lastErr;
       const finalCode = res.code || codigoPreview;
       setCodigoConfirmado(finalCode);
       storage.set(STORAGE_KEYS.PERSONAL_CODE, finalCode);
@@ -80,6 +93,7 @@ export default function TCLEPage() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "";
+      console.log("[TCLE setCode] falhou após tentativas:", msg || e);
       setGateError(
         msg === "Este participante já tem um código pessoal definido."
           ? "Este aparelho já está ligado a outro código pessoal. Se você já começou a participar, volte à página inicial e use “Retomar”. Se começou agora como nova pessoa, clique em Voltar e escolha “Começar do zero”."

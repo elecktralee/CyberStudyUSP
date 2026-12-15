@@ -42,6 +42,7 @@ interface Trial {
   response_time_ms: number;
   mouse_hovers: HoverEvent[];
   hover_switches: number;
+  selection_switches: number;
   advantageous: boolean;
   input_type: string;
 }
@@ -133,6 +134,8 @@ export default function IGTPage() {
   const [lastTrial, setLastTrial] = useState<Trial | null>(null);
   const [group, setGroup] = useState(0);
   const [chosenDeck, setChosenDeck] = useState<DeckId | null>(null);
+  const [markedDeck, setMarkedDeck] = useState<DeckId | null>(null);
+  const selectionSwitchesRef = useRef(0);
   const [apiError, setApiError] = useState("");
   const [savedOffline, setSavedOffline] = useState(false);
 
@@ -226,6 +229,8 @@ export default function IGTPage() {
     }
     setPhase("choosing");
     setChosenDeck(null);
+    setMarkedDeck(null);
+    selectionSwitchesRef.current = 0;
     trialStartTime.current = Date.now();
     hoverEventsRef.current = [];
   };
@@ -243,12 +248,18 @@ export default function IGTPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, trials.length]);
 
-  const handleChooseDeck = (
-    deckId: DeckId,
-    posIdx: number,
-    event?: React.MouseEvent<HTMLButtonElement>
-  ) => {
+  const handleMarkDeck = (deckId: DeckId) => {
     if (phase !== "choosing" || trials.length >= IGT_TOTAL_TRIALS) return;
+    if (markedDeck !== null && markedDeck !== deckId) {
+      selectionSwitchesRef.current += 1;
+    }
+    setMarkedDeck(deckId);
+  };
+
+  const commitSelection = (event?: React.MouseEvent<HTMLButtonElement>) => {
+    if (phase !== "choosing" || !markedDeck || trials.length >= IGT_TOTAL_TRIALS) return;
+    const deckId = markedDeck;
+    const posIdx = deckMapping.indexOf(deckId);
 
     const pid = getParticipantId();
     const responseTime = Date.now() - trialStartTime.current;
@@ -268,6 +279,7 @@ export default function IGTPage() {
         ? "touch"
         : "mouse");
 
+    const selectionSwitches = selectionSwitchesRef.current;
     const trialNum = trials.length + 1;
     const { loss, newPools } = drawLoss(deckId, pools);
     const gain = IGT_DECKS[deckId].gain;
@@ -285,6 +297,7 @@ export default function IGTPage() {
       response_time_ms: responseTime,
       mouse_hovers: hovers,
       hover_switches: hoverSwitches,
+      selection_switches: selectionSwitches,
       advantageous: isAdvantageous(deckId),
       input_type: inputType,
     };
@@ -637,12 +650,16 @@ export default function IGTPage() {
                     alignItems: "center",
                     gap: "0.35rem",
                     opacity: isOther ? 0.35 : 1,
-                    transition: "opacity 0.22s ease",
+                    transform: phase === "choosing" && markedDeck === deckId ? "translateY(-6px)" : "none",
+                    outline: phase === "choosing" && markedDeck === deckId ? "3px solid var(--primary)" : "none",
+                    outlineOffset: "4px",
+                    borderRadius: "14px",
+                    transition: "opacity 0.22s ease, transform 0.15s ease, outline 0.15s ease",
                   }}
                 >
                   <button
                     type="button"
-                    onClick={(e) => handleChooseDeck(deckId, posIdx, e)}
+                    onClick={() => handleMarkDeck(deckId)}
                     onMouseEnter={() => {
                       if (!disabled) handleHoverEnter(deckId);
                     }}
@@ -754,12 +771,20 @@ export default function IGTPage() {
               </div>
 
               <button type="button" onClick={collect} className="btn-primary is-ready igt-collect-btn">
-                {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo" : "Coletar e continuar"}
+                {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo" : "Continuar →"}
               </button>
             </>
+          ) : phase === "choosing" && markedDeck ? (
+            <button
+              type="button"
+              onClick={(e) => commitSelection(e)}
+              className="btn-primary is-ready igt-collect-btn"
+            >
+              Coletar e continuar
+            </button>
           ) : (
             <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-muted)", fontWeight: 600 }}>
-              Toque em um dos 4 baralhos acima para virar uma carta.
+              Toque em um dos 4 baralhos acima para escolher.
             </p>
           )}
         </div>
