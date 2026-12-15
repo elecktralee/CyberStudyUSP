@@ -670,6 +670,7 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
           response_time_ms: Number(v.response_time_ms || 0),
           mouse_hovers: v.mouse_hovers ?? [],
           hover_switches: Number(v.hover_switches || 0),
+          selection_switches: Number(v.selection_switches || 0),
           input_type: v.input_type,
           igt_group: p?.igt_group ?? 0,
           created_at: now,
