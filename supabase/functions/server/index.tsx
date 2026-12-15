@@ -185,6 +185,16 @@ app.use("/make-server-ba772e44/admin/*", async (c, next) => {
 
 app.get("/make-server-ba772e44/health", (c) => c.json({ status: "ok" }));
 
+// Funil: marca a última etapa alcançada e o instante da última atividade (gravado no kv e,
+// quando possível, na tabela participantes via dual-write; erros de tabela são silenciosos).
+async function touchStage(id: string, p: any, stage: string) {
+  const now = new Date().toISOString();
+  await kv.set(`participant:${id}`, { ...p, last_stage: stage, last_activity_at: now });
+  await safeDualWrite(`stage:${stage}`, (db) =>
+    db.from("participantes").update({ last_stage: stage, last_activity_at: now, updated_at: now }).eq("participant_id", id)
+  );
+}
+
 // ─── STUDY ROUTES ─────────────────────────────────────────────────────────────
 
 app.post("/make-server-ba772e44/study/init", async (c) => {
@@ -277,11 +287,13 @@ app.post("/make-server-ba772e44/study/consent/:id", async (c) => {
     }
     const consentType = "adulto"; // estudo 18+: nao ha fluxo de menor/responsavel
     const consentAt = p.consent_at || new Date().toISOString();
-    await kv.set(`participant:${id}`, { ...p, consent_type: consentType, consent_at: consentAt });
+    await kv.set(`participant:${id}`, { ...p, consent_type: consentType, consent_at: consentAt, last_stage: "consent", last_activity_at: consentAt });
     await safeDualWrite("consent", (db) =>
       db.from("participantes").update({
         consent_type: consentType,
         consent_at: consentAt,
+        last_stage: "consent",
+        last_activity_at: consentAt,
         updated_at: new Date().toISOString(),
       }).eq("participant_id", id)
     );
@@ -443,6 +455,7 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
       created_at: new Date().toISOString(),
     };
     await kv.set(`socio:${id}`, record);
+    await touchStage(id, check.participant, "sociodemographic");
     await safeDualWrite("sociodemographic", (db) =>
       db.from("participantes").update({
         age: ageNum,
@@ -496,6 +509,7 @@ app.post("/make-server-ba772e44/study/css33/:id", async (c) => {
       created_at: new Date().toISOString(),
     };
     await kv.set(`css33:${id}`, record);
+    await touchStage(id, check.participant, "css33");
     await safeDualWrite("css33", (db) =>
       db.from("respostas_escalas").upsert({
         participant_id: id,
@@ -531,6 +545,7 @@ app.post("/make-server-ba772e44/study/gad7/:id", async (c) => {
     const { responses, total } = validated;
     const record = { participant_id: id, responses, total_score: total, created_at: new Date().toISOString() };
     await kv.set(`gad7:${id}`, record);
+    await touchStage(id, check.participant, "gad7");
     await safeDualWrite("gad7", (db) =>
       db.from("respostas_escalas").upsert({
         participant_id: id,
@@ -562,6 +577,7 @@ app.post("/make-server-ba772e44/study/gse/:id", async (c) => {
     const { responses, total } = validated;
     const record = { participant_id: id, responses, total_score: total, created_at: new Date().toISOString() };
     await kv.set(`gse:${id}`, record);
+    await touchStage(id, check.participant, "gse");
     await safeDualWrite("gse", (db) =>
       db.from("respostas_escalas").upsert({
         participant_id: id,
@@ -650,6 +666,7 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
         selection_switches: trial.selection_switches ?? 0,
         advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
         input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
+        session_status: "complete",
         created_at: now,
       });
     }
@@ -679,9 +696,103 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
       )
     );
 
+    await kv.set(`participant:${id}`, {
+      ...p,
+      igt_status: "completed",
+      igt_trials_saved: 100,
+      last_stage: "igt_completed",
+      last_activity_at: now,
+    });
+    await safeDualWrite("igt-complete-flag", (db) =>
+      db.from("participantes").update({
+        igt_status: "completed",
+        igt_trials_saved: 100,
+        last_stage: "igt_completed",
+        last_activity_at: now,
+        updated_at: now,
+      }).eq("participant_id", id)
+    );
+
     return c.json({ success: true }, 201);
   } catch (e) {
     console.log("Error /study/igt:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+// Progresso parcial do IGT: grava 1..99 tentativas no kv com session_status="partial".
+// NÃO entra no igt_sum nem no dual-write de jogadas_igt (tabela de análise fica só com sessões completas).
+// Ao completar as 100, /study/igt sobrescreve as mesmas chaves com session_status="complete".
+app.post("/make-server-ba772e44/study/igt-progress/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, true);
+    if (check.error) return check.error;
+    const p = check.participant;
+
+    if (p.igt_status === "completed" || p.status === "completed") {
+      return c.json({ success: true, ignored: "already_completed" });
+    }
+
+    const data = await c.req.json().catch(() => ({} as any));
+    const trials: any[] = Array.isArray(data?.trials) ? data.trials : [];
+    if (trials.length < 1 || trials.length >= 100) {
+      return c.json({ success: false, error: "Progresso parcial deve ter entre 1 e 99 tentativas." }, 400);
+    }
+    const validDeck = (d: unknown) => d === "A" || d === "B" || d === "C" || d === "D";
+    if (!trials.every(t => validDeck(t?.deck_chosen) && Number.isInteger(Number(t?.trial_number)))) {
+      return c.json({ success: false, error: "Dados do IGT inválidos." }, 400);
+    }
+
+    const now = new Date().toISOString();
+    const keys: string[] = [];
+    const values: any[] = [];
+    for (const trial of trials) {
+      const padded = String(trial.trial_number).padStart(3, "0");
+      keys.push(`igt_trial:${id}:${padded}`);
+      values.push({
+        participant_id: id,
+        trial_number: trial.trial_number,
+        deck_chosen: trial.deck_chosen,
+        deck_position: Number.isInteger(Number(trial.deck_position)) ? Number(trial.deck_position) : null,
+        gain: trial.gain,
+        loss: trial.loss,
+        net_gain: trial.net_gain,
+        running_total: trial.running_total,
+        response_time_ms: trial.response_time_ms || 0,
+        mouse_hovers: trial.mouse_hovers ?? [],
+        hover_switches: trial.hover_switches ?? 0,
+        selection_switches: trial.selection_switches ?? 0,
+        advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
+        input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
+        session_status: "partial",
+        created_at: now,
+      });
+    }
+    await kv.mset(keys, values);
+
+    const maxTrial = trials.reduce((m, t) => Math.max(m, Number(t.trial_number) || 0), 0);
+    const savedCount = Math.max(Number(p.igt_trials_saved || 0), maxTrial);
+    await kv.set(`participant:${id}`, {
+      ...p,
+      igt_status: "in_progress",
+      igt_trials_saved: savedCount,
+      last_stage: "igt",
+      last_activity_at: now,
+    });
+    await safeDualWrite("igt-progress", (db) =>
+      db.from("participantes").update({
+        igt_status: "in_progress",
+        igt_trials_saved: savedCount,
+        last_stage: "igt",
+        last_activity_at: now,
+        updated_at: now,
+      }).eq("participant_id", id)
+    );
+
+    return c.json({ success: true, saved: values.length, igt_trials_saved: savedCount }, 201);
+  } catch (e) {
+    console.log("Error /study/igt-progress:", e);
     return c.json({ success: false, error: "Erro interno no servidor." }, 500);
   }
 });

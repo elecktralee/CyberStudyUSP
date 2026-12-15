@@ -146,6 +146,8 @@ export default function IGTPage() {
 
   const trialStartTime = useRef<number>(Date.now());
   const hoverEventsRef = useRef<HoverEvent[]>([]);
+  const progressTimer = useRef<number | null>(null);
+  const latestTrialsRef = useRef<Trial[]>([]);
 
   const handleHoverEnter = (deckId: DeckId) => {
     hoverEventsRef.current.push({
@@ -175,6 +177,7 @@ export default function IGTPage() {
 
     if (savedTrials.length > 0) {
       setTrials(savedTrials);
+      latestTrialsRef.current = savedTrials;
       setBalance(savedBalance ?? IGT_INITIAL_BALANCE);
       if (savedPools) setPools(savedPools);
       if (savedTrials.length >= IGT_TOTAL_TRIALS) {
@@ -184,6 +187,26 @@ export default function IGTPage() {
         trialStartTime.current = Date.now();
       }
     }
+  }, []);
+
+  useEffect(() => {
+    const flush = () => {
+      const pid = getParticipantId();
+      const t = latestTrialsRef.current;
+      if (pid && t.length > 0 && t.length < IGT_TOTAL_TRIALS) {
+        studyApi.flushIGTProgress(pid, t);
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVis);
+      if (progressTimer.current) window.clearTimeout(progressTimer.current);
+    };
   }, []);
 
   const deckMapping = IGT_RANDOMIZATION_GROUPS[group] || IGT_RANDOMIZATION_GROUPS[0];
@@ -312,6 +335,17 @@ export default function IGTPage() {
     setOwnedDraft(STORAGE_KEYS.IGT_TRIALS, pid, newTrials);
     setOwnedDraft(STORAGE_KEYS.IGT_DECK_INDEXES, pid, newPools);
     setOwnedDraft(STORAGE_KEYS.IGT_BALANCE, pid, newBalance);
+
+    latestTrialsRef.current = newTrials;
+    if (pid && newTrials.length < IGT_TOTAL_TRIALS) {
+      if (progressTimer.current) window.clearTimeout(progressTimer.current);
+      progressTimer.current = window.setTimeout(() => {
+        const latest = latestTrialsRef.current;
+        if (latest.length > 0 && latest.length < IGT_TOTAL_TRIALS) {
+          studyApi.saveIGTProgress(pid, latest).catch(() => {});
+        }
+      }, 1200);
+    }
   };
 
   if (phase === "instructions") {

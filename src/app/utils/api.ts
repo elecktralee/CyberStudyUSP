@@ -88,6 +88,30 @@ export const studyApi = {
       body: JSON.stringify({ trials, finalBalance }),
     }),
 
+  // Progresso parcial (1..99). Grava no kv com session_status="partial", fora da análise principal.
+  saveIGTProgress: (id: string, trials: any[]) =>
+    request<{ success: boolean; saved: number; igt_trials_saved: number }>(`/study/igt-progress/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ trials }),
+    }),
+
+  // Envio final ao fechar/esconder a aba (keepalive preserva o header de Authorization, diferente de sendBeacon).
+  flushIGTProgress: (id: string, trials: any[]) => {
+    try {
+      fetch(`${BASE}/study/igt-progress/${id}`, {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${publicAnonKey}`,
+        },
+        body: JSON.stringify({ trials }),
+      });
+    } catch {
+      /* ignore */
+    }
+  },
+
   complete: (id: string) =>
     request<{ success: boolean; durationMinutes: number; needsSupport: boolean }>(`/study/complete/${id}`, {
       method: "POST",
