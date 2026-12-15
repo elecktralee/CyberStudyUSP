@@ -24,6 +24,41 @@ const ADMIN_PASSWORD = Deno.env.get("ADMIN_PASSWORD") || "";
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+let _dbClient: ReturnType<typeof createClient> | null = null;
+function getDb() {
+  if (_dbClient) return _dbClient;
+  const url = Deno.env.get("SUPABASE_URL") || "";
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!url || !key) return null;
+  _dbClient = createClient(url, key);
+  return _dbClient;
+}
+
+async function safeDualWrite(
+  label: string,
+  fn: (db: ReturnType<typeof createClient>) => Promise<{ error: { message?: string } | null } | void>
+) {
+  try {
+    const db = getDb();
+    if (!db) return;
+    const res = await fn(db);
+    if (res && "error" in res && res.error) {
+      console.error(`[dual-write:${label}]`, res.error.message || res.error);
+    }
+  } catch (err) {
+    console.error(`[dual-write:${label}]`, err);
+  }
+}
+
+function sanitizeSrc(raw: unknown): string | null {
+  const cleaned = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "")
+    .slice(0, 40);
+  return cleaned || null;
+}
+
 const enc = new TextEncoder();
 async function hmac(data: string): Promise<string> {
   const keyMaterial = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "") + "|" + ADMIN_PASSWORD;
@@ -181,10 +216,13 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
       } catch (e) { console.log("Geo lookup failed:", e); }
     }
 
+    const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
+    const src = sanitizeSrc(body?.src);
     const igtGroup = Math.floor(Math.random() * 4);
 
     const participant = {
       participant_id: participantId,
+      src,
       session_start: now,
       session_end: null,
       duration_minutes: null,
@@ -202,6 +240,25 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
     };
 
     await kv.set(`participant:${participantId}`, participant);
+    await safeDualWrite("init", (db) =>
+      db.from("participantes").upsert({
+        participant_id: participantId,
+        src,
+        igt_group: igtGroup,
+        status: "in_progress",
+        session_start: now,
+        device_type: deviceType,
+        browser,
+        os,
+        country: geo.country,
+        state: geo.state,
+        city: geo.city,
+        ip_address: ip,
+        user_agent: ua,
+        created_at: now,
+        updated_at: now,
+      }, { onConflict: "participant_id" })
+    );
     return c.json({ success: true, participantId, igtGroup, sessionStart: now }, 201);
   } catch (e) {
     console.log("Error /study/init:", e);
@@ -218,8 +275,16 @@ app.post("/make-server-ba772e44/study/consent/:id", async (c) => {
     if (!p.personal_code_hash) {
       return c.json({ success: false, error: "Defina seu código pessoal antes de registrar o consentimento." }, 400);
     }
-    const consentType = "adulto"; // estudo 18+: não há fluxo de menor/responsável
-    await kv.set(`participant:${id}`, { ...p, consent_type: consentType, consent_at: p.consent_at || new Date().toISOString() });
+    const consentType = "adulto"; // estudo 18+: nao ha fluxo de menor/responsavel
+    const consentAt = p.consent_at || new Date().toISOString();
+    await kv.set(`participant:${id}`, { ...p, consent_type: consentType, consent_at: consentAt });
+    await safeDualWrite("consent", (db) =>
+      db.from("participantes").update({
+        consent_type: consentType,
+        consent_at: consentAt,
+        updated_at: new Date().toISOString(),
+      }).eq("participant_id", id)
+    );
     return c.json({ success: true });
   } catch (e) {
     console.log("Error /study/consent:", e);
@@ -274,11 +339,19 @@ app.post("/make-server-ba772e44/study/code/:id", async (c) => {
       return c.json({ success: false, error: "Não foi possível gerar um código exclusivo agora. Tente novamente." }, 503);
     }
 
+    const codeSetAt = p.personal_code_set_at || new Date().toISOString();
     await kv.set(`participant:${id}`, {
       ...p,
       personal_code_hash: hash,
-      personal_code_set_at: p.personal_code_set_at || new Date().toISOString(),
+      personal_code_set_at: codeSetAt,
     });
+    await safeDualWrite("code", (db) =>
+      db.from("participantes").update({
+        personal_code_hash: hash,
+        personal_code_set_at: codeSetAt,
+        updated_at: new Date().toISOString(),
+      }).eq("participant_id", id)
+    );
     return c.json({ success: true, code: fullCode });
   } catch (e) {
     console.log("Error /study/code:", e);
@@ -369,6 +442,28 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
       created_at: new Date().toISOString(),
     };
     await kv.set(`socio:${id}`, record);
+    await safeDualWrite("sociodemographic", (db) =>
+      db.from("participantes").update({
+        age: ageNum,
+        gender: data.gender ?? null,
+        race_color: data.raceColor ?? null,
+        religion: data.religion ?? null,
+        education: data.education ?? null,
+        occupation: data.occupation || "",
+        marital_status: data.maritalStatus ?? null,
+        monthly_income: data.monthlyIncome ?? null,
+        internet_hours: data.internetHours ?? null,
+        chronic_condition: data.chronicCondition ?? null,
+        psychiatric_diagnosis: data.psychiatricDiagnosis ?? null,
+        medications: data.medications ?? null,
+        health_search_frequency: data.healthSearchFrequency ?? null,
+        healthcare_access: data.healthcareAccess ?? null,
+        state_uf: data.stateUF || null,
+        fora_faixa_alvo: ageNum > 25,
+        socio_saved_at: record.created_at,
+        updated_at: record.created_at,
+      }).eq("participant_id", id)
+    );
     return c.json({ success: true }, 201);
   } catch (e) {
     console.log("Error /study/sociodemographic:", e);
@@ -400,6 +495,21 @@ app.post("/make-server-ba772e44/study/css33/:id", async (c) => {
       created_at: new Date().toISOString(),
     };
     await kv.set(`css33:${id}`, record);
+    await safeDualWrite("css33", (db) =>
+      db.from("respostas_escalas").upsert({
+        participant_id: id,
+        instrumento: "css33",
+        responses,
+        total_score: total,
+        score_compulsion: record.score_compulsion,
+        score_distress: record.score_distress,
+        score_excess: record.score_excess,
+        score_reassurance: record.score_reassurance,
+        score_distrust: record.score_distrust,
+        created_at: record.created_at,
+        updated_at: record.created_at,
+      }, { onConflict: "participant_id,instrumento" })
+    );
     return c.json({ success: true, total_score: total }, 201);
   } catch (e) {
     console.log("Error /study/css33:", e);
@@ -420,6 +530,17 @@ app.post("/make-server-ba772e44/study/gad7/:id", async (c) => {
     const { responses, total } = validated;
     const record = { participant_id: id, responses, total_score: total, created_at: new Date().toISOString() };
     await kv.set(`gad7:${id}`, record);
+    await safeDualWrite("gad7", (db) =>
+      db.from("respostas_escalas").upsert({
+        participant_id: id,
+        instrumento: "gad7",
+        responses,
+        total_score: total,
+        needs_support: total >= 10,
+        created_at: record.created_at,
+        updated_at: record.created_at,
+      }, { onConflict: "participant_id,instrumento" })
+    );
     return c.json({ success: true, total_score: total, needs_support: total >= 10 }, 201);
   } catch (e) {
     console.log("Error /study/gad7:", e);
@@ -440,6 +561,16 @@ app.post("/make-server-ba772e44/study/gse/:id", async (c) => {
     const { responses, total } = validated;
     const record = { participant_id: id, responses, total_score: total, created_at: new Date().toISOString() };
     await kv.set(`gse:${id}`, record);
+    await safeDualWrite("gse", (db) =>
+      db.from("respostas_escalas").upsert({
+        participant_id: id,
+        instrumento: "gse",
+        responses,
+        total_score: total,
+        created_at: record.created_at,
+        updated_at: record.created_at,
+      }, { onConflict: "participant_id,instrumento" })
+    );
     return c.json({ success: true, total_score: total }, 201);
   } catch (e) {
     console.log("Error /study/gse:", e);
@@ -521,6 +652,29 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
       });
     }
     await kv.mset(keys, values);
+    await safeDualWrite("igt", (db) =>
+      db.from("jogadas_igt").upsert(
+        values.map((v) => ({
+          participant_id: id,
+          trial_number: Number(v.trial_number),
+          block_number: Math.ceil(Number(v.trial_number) / 20),
+          deck_chosen: v.deck_chosen,
+          deck_position: v.deck_position,
+          advantageous: Boolean(v.advantageous),
+          gain: Number(v.gain || 0),
+          loss: Number(v.loss || 0),
+          net_gain: Number(v.net_gain || 0),
+          running_total: Number(v.running_total || 0),
+          response_time_ms: Number(v.response_time_ms || 0),
+          mouse_hovers: v.mouse_hovers ?? [],
+          hover_switches: Number(v.hover_switches || 0),
+          input_type: v.input_type,
+          igt_group: p?.igt_group ?? 0,
+          created_at: now,
+        })),
+        { onConflict: "participant_id,trial_number" }
+      )
+    );
 
     return c.json({ success: true }, 201);
   } catch (e) {
@@ -538,12 +692,21 @@ app.post("/make-server-ba772e44/study/complete/:id", async (c) => {
 
     const now = new Date().toISOString();
     const duration = (new Date(now).getTime() - new Date(p.session_start).getTime()) / 60000;
+    const durationRounded = Math.round(duration * 100) / 100;
     await kv.set(`participant:${id}`, {
       ...p,
       session_end: now,
       status: "completed",
-      duration_minutes: Math.round(duration * 100) / 100,
+      duration_minutes: durationRounded,
     });
+    await safeDualWrite("complete", (db) =>
+      db.from("participantes").update({
+        session_end: now,
+        status: "completed",
+        duration_minutes: durationRounded,
+        updated_at: now,
+      }).eq("participant_id", id)
+    );
     const gad7Rec = await kv.get(`gad7:${id}`);
     const needsSupport = gad7Rec ? Number(gad7Rec.total_score ?? 0) >= 10 : false;
     return c.json({ success: true, durationMinutes: duration, needsSupport });
@@ -570,7 +733,7 @@ app.post("/make-server-ba772e44/study/share/:id", async (c) => {
     const isImage = shareType === "image" || shareType === "image_download";
     const now = new Date().toISOString();
 
-    await kv.set(`share:${id}`, {
+    const sharePayload = {
       participant_id: id,
       shared_link: Boolean(prev.shared_link) || isLink,
       shared_image: Boolean(prev.shared_image) || isImage,
@@ -578,7 +741,12 @@ app.post("/make-server-ba772e44/study/share/:id", async (c) => {
       image_count: Number(prev.image_count || 0) + (isImage ? 1 : 0),
       last_type: shareType,
       updated_at: now,
-    });
+    };
+
+    await kv.set(`share:${id}`, sharePayload);
+    await safeDualWrite("share", (db) =>
+      db.from("compartilhamentos").upsert(sharePayload, { onConflict: "participant_id" })
+    );
 
     return c.json({ success: true });
   } catch (e) {
