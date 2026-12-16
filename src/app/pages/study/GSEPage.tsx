@@ -62,10 +62,10 @@ export default function GSEPage() {
       stepKey="gse"
       toolName="GSE"
       title="Escala de Autoeficácia Geral (GSE)"
-      citation="Schwarzer & Jerusalem (1995) · Adaptação brasileira: Teixeira & Ferreira (2020)"
+      citation="Schwarzer & Jerusalem (1995) · Adaptação brasileira: Sbicigo et al. (2012) / Gomes-Valério (2016)"
       instructions={
         <>
-          As afirmações a seguir referem-se à sua crença na própria capacidade de lidar com desafios e situações difíceis. Indique o quanto você <strong>concorda ou discorda</strong> de cada uma delas.
+          Abaixo são apresentadas algumas frases. Leia cada frase e selecione a opção que melhor descreve você, conforme o quanto cada afirmação é <strong>verdadeira a seu respeito</strong>.
         </>
       }
       items={GSE_ITEMS}

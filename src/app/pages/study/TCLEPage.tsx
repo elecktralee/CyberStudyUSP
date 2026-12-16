@@ -462,7 +462,7 @@ export default function TCLEPage() {
             <div id="sec-3">
               <Secao titulo="3. Procedimentos">
                 <p>
-                  Podem participar pessoas com 18 anos ou mais. Este Termo é destinado a participantes com 18 anos ou mais.
+                  Podem participar pessoas com 18 anos ou mais.
                 </p>
                 <p>Caso concorde em participar, você realizará as etapas abaixo em uma única sessão online.</p>
                 <Lista

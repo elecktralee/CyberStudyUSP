@@ -1060,6 +1060,18 @@
   align-items: start;
 }
 
+.scale-nav-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.scale-mobile-index {
+  display: none;
+}
+
 .scale-aside {
   position: sticky;
   top: 5.2rem;
@@ -1346,6 +1358,29 @@
   /* No mobile, não empurra a escala para baixo do painel lateral gigante */
   .scale-aside {
     display: none;
+  }
+
+  .scale-mobile-index {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .scale-desktop-counter {
+    display: none !important;
+  }
+
+  .scale-btn-next {
+    flex: 1 1 180px;
+    padding: 0.85rem 1.15rem !important;
+    font-size: 0.95rem !important;
+  }
+
+  .scale-btn-back {
+    padding: 0.62rem 0.9rem !important;
+    font-size: 0.8rem !important;
   }
 
   .hero-stage,

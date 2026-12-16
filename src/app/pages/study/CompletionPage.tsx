@@ -48,14 +48,19 @@ export default function CompletionPage() {
   const [shareMsg, setShareMsg] = useState("");
   const [sharingCard, setSharingCard] = useState(false);
   const [fallbackAsset, setFallbackAsset] = useState<InviteCardAsset | null>(null);
+  const [stepsExpanded, setStepsExpanded] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 880 : true
+  );
 
   const anyOptin = summaryOptin || futureOptin;
   const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/?src=indicacao` : "";
   const fullInviteText = `${SHARE_TEXT} ${shareUrl}`;
 
-  // Pré-gera o card 900x1030 e remove rascunhos locais se tudo já estiver sincronizado
+  // Pré-gera o card 900x1030, marca sessao concluida e remove rascunhos locais se sincronizado
   useEffect(() => {
     const pid = getParticipantId();
+    storage.set(STORAGE_KEYS.SESSION_COMPLETED, true);
+    storage.set(STORAGE_KEYS.COMPLETED_STEPS, ["tcle", "socio", "css33", "gad7", "gse", "igt"]);
     if (getPendingSync(pid).length === 0) {
       [
         STORAGE_KEYS.SOCIO,
@@ -305,31 +310,60 @@ export default function CompletionPage() {
           )}
 
           <div className="study-card" style={{ padding: "1.05rem" }}>
-            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ready)", textTransform: "uppercase", marginBottom: "0.6rem" }}>
-              6 de 6 etapas concluídas
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.5rem",
+                marginBottom: stepsExpanded ? "0.6rem" : 0,
+              }}
+            >
+              <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--ready)", textTransform: "uppercase" }}>
+                6 de 6 etapas concluídas
+              </span>
+              <button
+                type="button"
+                onClick={() => setStepsExpanded((v) => !v)}
+                aria-expanded={stepsExpanded}
+                style={{
+                  background: "var(--surface-muted)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "999px",
+                  padding: "0.24rem 0.65rem",
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  color: "var(--text-muted)",
+                  cursor: "pointer",
+                }}
+              >
+                {stepsExpanded ? "Recolher ▴" : "Ver etapas ▾"}
+              </button>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-              {STUDY_STEPS.map((st, idx) => (
-                <div
-                  key={st.key}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    fontSize: "0.83rem",
-                    padding: "0.42rem 0.65rem",
-                    borderRadius: "10px",
-                    background: "var(--surface-muted)",
-                    border: "1px solid var(--border)",
-                  }}
-                >
-                  <span>
-                    {idx + 1}. {st.label}
-                  </span>
-                  <span style={{ color: "var(--ready)", fontWeight: 700 }}>✓</span>
-                </div>
-              ))}
-            </div>
+            {stepsExpanded && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                {STUDY_STEPS.map((st, idx) => (
+                  <div
+                    key={st.key}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      fontSize: "0.83rem",
+                      padding: "0.42rem 0.65rem",
+                      borderRadius: "10px",
+                      background: "var(--surface-muted)",
+                      border: "1px solid var(--border)",
+                    }}
+                  >
+                    <span>
+                      {idx + 1}. {st.label}
+                    </span>
+                    <span style={{ color: "var(--ready)", fontWeight: 700 }}>✓</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
 

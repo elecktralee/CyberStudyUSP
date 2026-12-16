@@ -51,7 +51,86 @@ export const STORAGE_KEYS = {
   PENDING_SYNC: "cs_pending_sync",
   THEME: "cs_theme",
   TRAFFIC_SOURCE: "cs_traffic_src",
+  LAST_ACTIVITY_AT: "cs_last_activity_at",
+  SESSION_COMPLETED: "cs_session_completed",
 };
+
+export const SESSION_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+
+export function touchLastActivity() {
+  storage.set(STORAGE_KEYS.LAST_ACTIVITY_AT, Date.now());
+}
+
+export function isSessionTimedOut(maxIdleMs = SESSION_IDLE_TIMEOUT_MS): boolean {
+  const last = storage.get<number>(STORAGE_KEYS.LAST_ACTIVITY_AT);
+  if (!last) return false;
+  return Date.now() - last > maxIdleMs;
+}
+
+export function restoreSessionFromServerState(
+  id: string,
+  state: {
+    igtGroup?: number;
+    sessionStart?: string;
+    needsSupport?: boolean;
+    steps: { consent: boolean; socio: boolean; css33: boolean; gad7: boolean; gse: boolean; igt: boolean; completed: boolean };
+    data?: {
+      socio: Record<string, any> | null;
+      css33: Record<string, number> | null;
+      gad7: Record<string, number> | null;
+      gse: Record<string, number> | null;
+      igtSummary?: Record<string, any> | null;
+      igtTrials: any[] | null;
+    };
+  }
+) {
+  storage.set(STORAGE_KEYS.PARTICIPANT_ID, id);
+  if (state.igtGroup !== undefined) storage.set(STORAGE_KEYS.IGT_GROUP, state.igtGroup);
+  if (state.sessionStart) storage.set(STORAGE_KEYS.SESSION_START, state.sessionStart);
+  storage.set(STORAGE_KEYS.GAD7_SUPPORT, Boolean(state.needsSupport));
+  storage.set(STORAGE_KEYS.SESSION_COMPLETED, Boolean(state.steps.completed));
+
+  const done: string[] = [];
+  if (state.steps.consent) done.push("tcle");
+  if (state.steps.socio) done.push("socio");
+  if (state.steps.css33) done.push("css33");
+  if (state.steps.gad7) done.push("gad7");
+  if (state.steps.gse) done.push("gse");
+  if (state.steps.igt) done.push("igt");
+  storage.set(STORAGE_KEYS.COMPLETED_STEPS, done);
+
+  const s = state.data?.socio;
+  if (s) {
+    setOwnedDraft(STORAGE_KEYS.SOCIO, id, {
+      age: String(s.age ?? ""),
+      gender: s.gender ?? "",
+      raceColor: s.race_color ?? "",
+      religion: s.religion ?? "",
+      education: s.education ?? "",
+      occupation: s.occupation ?? "",
+      maritalStatus: s.marital_status ?? "",
+      monthlyIncome: s.monthly_income ?? "",
+      internetHours: s.internet_hours ?? "",
+      chronicCondition: s.chronic_condition ?? "",
+      psychiatricDiagnosis: s.psychiatric_diagnosis ?? "",
+      medications: s.medications ?? "",
+      healthSearchFrequency: s.health_search_frequency ?? "",
+      healthcareAccess: s.healthcare_access ?? "",
+      stateUF: s.state_uf ?? "",
+    });
+  }
+  if (state.data?.css33) setOwnedDraft(STORAGE_KEYS.CSS33, id, state.data.css33);
+  if (state.data?.gad7) setOwnedDraft(STORAGE_KEYS.GAD7, id, state.data.gad7);
+  if (state.data?.gse) setOwnedDraft(STORAGE_KEYS.GSE, id, state.data.gse);
+  if (state.data?.igtTrials && state.data.igtTrials.length > 0) {
+    setOwnedDraft(STORAGE_KEYS.IGT_TRIALS, id, state.data.igtTrials);
+    const last = state.data.igtTrials[state.data.igtTrials.length - 1];
+    if (last && typeof last.running_total === "number") {
+      setOwnedDraft(STORAGE_KEYS.IGT_BALANCE, id, last.running_total);
+    }
+  }
+  touchLastActivity();
+}
 
 export function sanitizeTrafficSource(raw: unknown): string | null {
   const cleaned = String(raw ?? "")
@@ -160,7 +239,7 @@ export function getNextPendingRoute(): string | null {
  */
 export function clearStudyData(preservePendingQueue = false) {
   Object.values(STORAGE_KEYS).forEach((k) => {
-    if (k === STORAGE_KEYS.ADMIN_TOKEN || k === STORAGE_KEYS.THEME) return;
+    if (k === STORAGE_KEYS.ADMIN_TOKEN || k === STORAGE_KEYS.THEME || k === STORAGE_KEYS.TRAFFIC_SOURCE) return;
     if (preservePendingQueue && k === STORAGE_KEYS.PENDING_SYNC) return;
     storage.remove(k);
   });

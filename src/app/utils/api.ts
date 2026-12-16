@@ -82,6 +82,26 @@ export const studyApi = {
       body: JSON.stringify({ code }),
     }),
 
+  getState: (id: string) =>
+    request<{
+      success: boolean;
+      participantId: string;
+      igtGroup: number;
+      sessionStart: string;
+      status: string;
+      personalCodeSet: boolean;
+      needsSupport: boolean;
+      steps: { consent: boolean; socio: boolean; css33: boolean; gad7: boolean; gse: boolean; igt: boolean; completed: boolean };
+      data: {
+        socio: Record<string, any> | null;
+        css33: Record<string, number> | null;
+        gad7: Record<string, number> | null;
+        gse: Record<string, number> | null;
+        igtSummary: Record<string, any> | null;
+        igtTrials: any[] | null;
+      };
+    }>(`/study/state/${id}`),
+
   saveIGT: (id: string, trials: any[], finalBalance: number) =>
     request<{ success: boolean }>(`/study/igt/${id}`, {
       method: "POST",

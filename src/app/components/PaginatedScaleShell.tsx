@@ -408,7 +408,7 @@ export function PaginatedScaleShell({
               gap: "0.75rem",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <div className="scale-nav-actions">
               <button
                 type="button"
                 onClick={() => {
@@ -418,7 +418,7 @@ export function PaginatedScaleShell({
                     onBack();
                   }
                 }}
-                className="btn-secondary-pill"
+                className="btn-secondary-pill scale-btn-back"
               >
                 {pageIdx > 0 ? "← Página anterior" : backLabel}
               </button>
@@ -427,7 +427,7 @@ export function PaginatedScaleShell({
                 <button
                   type="button"
                   onClick={handleNextPage}
-                  className={`btn-primary ${pageComplete ? "is-ready" : ""}`}
+                  className={`btn-primary scale-btn-next ${pageComplete ? "is-ready" : ""}`}
                 >
                   Próxima página ({pageIdx + 2}/{pages.length}) →
                 </button>
@@ -436,14 +436,86 @@ export function PaginatedScaleShell({
                   type="button"
                   onClick={handleFinish}
                   disabled={loading}
-                  className={`btn-primary ${allAnswered && !loading ? "is-ready" : ""}`}
+                  className={`btn-primary scale-btn-next ${allAnswered && !loading ? "is-ready" : ""}`}
                 >
                   {loading ? "Salvando respostas..." : submitLabel}
                 </button>
               )}
             </div>
 
-            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
+            <div className="scale-mobile-index" aria-label="Índice de respostas no celular">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.76rem", fontWeight: 700 }}>
+                <span>Índice de respostas ({toolName})</span>
+                <span>{answeredCount}/{totalItems}</span>
+              </div>
+              <div style={{ width: "100%", height: "6px", borderRadius: "999px", background: "var(--border)" }}>
+                <div
+                  style={{
+                    width: `${(answeredCount / totalItems) * 100}%`,
+                    height: "100%",
+                    borderRadius: "999px",
+                    background: allAnswered ? "var(--ready)" : "var(--primary)",
+                    transition: "width 0.25s ease",
+                  }}
+                />
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                {pages.map(([s, e], idx) => {
+                  let pageDone = true;
+                  for (let k = s + 1; k <= e; k += 1) {
+                    if (!(`item_${k}` in responses)) {
+                      pageDone = false;
+                      break;
+                    }
+                  }
+                  const active = idx === pageIdx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPageIdx(idx)}
+                      style={{
+                        padding: "0.3rem 0.55rem",
+                        borderRadius: "999px",
+                        fontSize: "0.72rem",
+                        fontWeight: 700,
+                        border: active ? "1.5px solid var(--primary)" : "1px solid var(--border)",
+                        background: active ? "var(--primary)" : pageDone ? "var(--ready-soft)" : "var(--surface-muted)",
+                        color: active ? "#ffffff" : pageDone ? "var(--ready)" : "var(--text-muted)",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {s + 1}–{e} {pageDone ? "✓" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.35rem", paddingTop: "0.2rem" }}>
+                {SCALE_SIDEBAR_ITEMS.map((entry) => {
+                  const current = entry.key === stepKey;
+                  const done = isStepComplete(entry.key);
+                  return (
+                    <div
+                      key={entry.key}
+                      style={{
+                        padding: "0.35rem 0.45rem",
+                        borderRadius: "9px",
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        textAlign: "center",
+                        border: current ? "1.5px solid var(--primary)" : "1px solid var(--border)",
+                        background: current ? "var(--primary-soft)" : "var(--surface-muted)",
+                        color: current ? "var(--primary-strong)" : "var(--text-muted)",
+                      }}
+                    >
+                      {entry.title} {done ? "✓" : current ? "•" : ""}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="scale-desktop-counter" style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
               <span>
                 {answeredCount}/{totalItems} itens respondidos nesta escala
               </span>

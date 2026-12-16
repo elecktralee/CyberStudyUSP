@@ -422,6 +422,63 @@ app.post("/make-server-ba772e44/study/resume", async (c) => {
   }
 });
 
+// Estado salvo da sessao atual por participantId (para restauracao ao voltar ou apos timeout)
+app.get("/make-server-ba772e44/study/state/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const check = await requireValidParticipant(c, id, false);
+    if (check.error) return check.error;
+    const p = check.participant;
+
+    const [socioRec, css33Rec, gad7Rec, gseRec, igtSumRec] = await Promise.all([
+      kv.get(`socio:${id}`),
+      kv.get(`css33:${id}`),
+      kv.get(`gad7:${id}`),
+      kv.get(`gse:${id}`),
+      kv.get(`igt_sum:${id}`),
+    ]);
+
+    let igtTrials: any[] = [];
+    if (igtSumRec) {
+      igtTrials = ((await kv.getByPrefix(`igt_trial:${id}:`)) as any[]).sort(
+        (a, b) => Number(a?.trial_number || 0) - Number(b?.trial_number || 0)
+      );
+    } else if (Array.isArray((await kv.get(`igt_prog:${id}`))?.trials)) {
+      igtTrials = (await kv.get(`igt_prog:${id}`)).trials;
+    }
+
+    return c.json({
+      success: true,
+      participantId: id,
+      igtGroup: p.igt_group ?? 0,
+      sessionStart: p.session_start,
+      status: p.status || "in_progress",
+      personalCodeSet: Boolean(p.personal_code_hash),
+      needsSupport: gad7Rec ? Number(gad7Rec.total_score ?? 0) >= 10 : false,
+      steps: {
+        consent: Boolean(p.consent_at),
+        socio: Boolean(socioRec),
+        css33: Boolean(css33Rec),
+        gad7: Boolean(gad7Rec),
+        gse: Boolean(gseRec),
+        igt: Boolean(igtSumRec),
+        completed: p.status === "completed",
+      },
+      data: {
+        socio: socioRec || null,
+        css33: css33Rec?.responses || null,
+        gad7: gad7Rec?.responses || null,
+        gse: gseRec?.responses || null,
+        igtSummary: igtSumRec || null,
+        igtTrials: igtTrials.length > 0 ? igtTrials : null,
+      },
+    });
+  } catch (e) {
+    console.log("Error /study/state:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
 app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
   try {
     const id = c.req.param("id");

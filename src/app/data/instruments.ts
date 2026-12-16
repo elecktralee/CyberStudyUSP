@@ -12,7 +12,7 @@ export const CSS33_ITEMS = [
   "Levo a opinião do meu médico ou profissional de saúde mais a sério do que a minha pesquisa médica na Internet.",
   "Eu entro em pânico quando leio na Internet que um sintoma que tenho é encontrado em algum problema de saúde raro/grave.",
   "Ao pesquisar sintomas ou problemas de saúde na Internet, visito fóruns onde os indivíduos diagnosticados ou preocupados discutem suas condições médicas, sintomas e experiências.",
-  "Pesquisar na Internet sobre os sintomas ou os possíveis problemas de saúde que percebi em mim interrompe meu trabalho (como escrever e-mails, trabalhar em documentos do Word ou planilhas).",
+  "Pesquisar na Internet sobre os sintomas ou problemas de saúde que percebo em mim interrompe meu trabalho.",
   "Eu leio diferentes páginas da Internet sobre o mesmo problema de saúde que percebi.",
   "Pesquisar na Internet sobre os sintomas ou os possíveis problemas de saúde que percebi interrompe minhas atividades sociais presenciais (reduz o tempo gasto com amigos/família).",
   "Discuto minhas descobertas médicas na Internet com o meu médico/profissional de saúde.",
@@ -27,7 +27,7 @@ export const CSS33_ITEMS = [
   "Pesquisar na Internet sobre os sintomas ou os possíveis problemas de saúde que percebi interrompe ou torna mais lenta a minha comunicação on-line (por exemplo, mensagens instantâneas, WhatsApp).",
   "Pesquisar na Internet sobre os sintomas ou os possíveis problemas de saúde que percebi interrompe minhas atividades de trabalho fora da Internet.",
   "Pesquisar na Internet os sintomas ou os possíveis problemas de saúde que percebi me faz consultar outras especialidades médicas.",
-  "Discutir informações da Internet sobre um problema de saúde com meu médico me tranquiliza.",
+  "Discutir com meu médico as informações que pesquisei na Internet sobre problemas de saúde que percebi me tranquiliza.",
   "Eu confio mais no diagnóstico do meu médico/profissional de saúde do que em meu autodiagnóstico na Internet.",
   "Eu acho difícil parar de me preocupar com os sintomas ou os possíveis problemas de saúde sobre os quais eu pesquisei na Internet.",
   "Ao pesquisar sintomas ou problemas de saúde na Internet eu visito tanto os sites confiáveis quanto fóruns de usuários.",
@@ -39,7 +39,7 @@ export const CSS33_ITEMS = [
 export const CSS33_SCALE = [
   { value: 0, label: "Nunca" },
   { value: 1, label: "Raramente" },
-  { value: 2, label: "Às vezes" },
+  { value: 2, label: "Algumas vezes" },
   { value: 3, label: "Frequentemente" },
   { value: 4, label: "Sempre" },
 ];
@@ -52,26 +52,26 @@ export const CSS33_SUBSCALES = {
   distrust: [9, 19, 28, 30, 33],
 };
 
-// ─── GSE — Escala de Autoeficácia Geral (Schwarzer & Jerusalem, 1995; Teixeira & Ferreira, 2020) ──
+// ─── GSE — Escala de Autoeficácia Geral (Schwarzer & Jerusalem, 1995; Sbicigo et al., 2012; Gomes-Valério, 2016) ──
 
 export const GSE_ITEMS = [
-  "Consigo sempre resolver os problemas difíceis se me esforçar o suficiente.",
-  "Se alguém se opuser, posso encontrar meios e formas de alcançar o que quero.",
-  "É fácil para mim agarrar as minhas intenções e atingir os meus objetivos.",
-  "Estou confiante que posso lidar eficientemente com acontecimentos inesperados.",
-  "Graças ao meu engenho, sei como lidar com situações imprevistas.",
-  "Posso resolver a maioria dos problemas se investir o esforço necessário.",
-  "Posso manter a calma quando confrontado com dificuldades porque posso confiar nas minhas capacidades para lidar com elas.",
-  "Quando confrontado com um problema, geralmente consigo encontrar várias soluções.",
-  "Se estiver com problemas, geralmente consigo pensar em algo para fazer.",
-  "Quando tenho um problema pela frente, geralmente ocorrem-me várias formas para lidar com ele.",
+  "Eu posso resolver a maioria dos problemas, se fizer o esforço necessário.",
+  "Mesmo que alguém se oponha eu encontro maneiras e formas de alcançar o que quero.",
+  "Tenho facilidade para persistir em minhas intenções e alcançar meus objetivos.",
+  "Tenho confiança para me sair bem em situações inesperadas.",
+  "Devido às minhas capacidades, sei como lidar com situações imprevistas.",
+  "Consigo sempre resolver os problemas difíceis quando me esforço bastante.",
+  "Eu me mantenho calmo mesmo enfrentando dificuldades porque confio na minha capacidade de resolver problemas.",
+  "Quando eu enfrento um problema, geralmente consigo encontrar diversas soluções.",
+  "Se estou com problemas, geralmente encontro uma saída.",
+  "Não importa a adversidade, eu geralmente consigo enfrentá-la.",
 ];
 
 export const GSE_SCALE = [
-  { value: 1, label: "Discordo totalmente" },
-  { value: 2, label: "Discordo" },
-  { value: 3, label: "Concordo" },
-  { value: 4, label: "Concordo totalmente" },
+  { value: 1, label: "Não é verdade a meu respeito" },
+  { value: 2, label: "É dificilmente verdade a meu respeito" },
+  { value: 3, label: "É moderadamente verdade a meu respeito" },
+  { value: 4, label: "É totalmente verdade a meu respeito" },
 ];
 
 // ─── GAD-7 — Transtorno de Ansiedade Generalizada (Spitzer et al., 2006; Moreno et al., 2016) ──

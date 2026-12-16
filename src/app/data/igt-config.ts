@@ -56,14 +56,13 @@ export const IGT_DECKS: Record<DeckId, DeckConfig> = {
 export const IGT_INITIAL_BALANCE = 2000;
 export const IGT_TOTAL_TRIALS = 100;
 
-// ── Grupos de randomização (ordem das posições na tela) ──────────────────────
-// Extraídos do script Inquisit original — deckOrderGroup 1–4
-// Cada array mapeia posição visual [esq→dir] → deck [A/B/C/D]
+// ── Ordem fixa dos baralhos na tela ──────────────────────────────────────────
+// Posições 1 e 2 = Desvantajosos (A, B); Posições 3 e 4 = Vantajosos (C, D)
 export const IGT_RANDOMIZATION_GROUPS: Record<number, DeckId[]> = {
-  0: ["A", "B", "C", "D"], // group 1
-  1: ["C", "A", "D", "B"], // group 2
-  2: ["D", "C", "B", "A"], // group 3
-  3: ["B", "D", "A", "C"], // group 4
+  0: ["A", "B", "C", "D"],
+  1: ["A", "B", "C", "D"],
+  2: ["A", "B", "C", "D"],
+  3: ["A", "B", "C", "D"],
 };
 
 // ── Sorteio SEM REPOSIÇÃO (Fisher-Yates) ─────────────────────────────────────

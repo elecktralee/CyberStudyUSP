@@ -26,46 +26,28 @@ export function useAutoScroll(initialEnabled = true): UseAutoScrollResult {
   }, []);
 
   useEffect(() => {
-    const handleManualInterrupt = () => {
-      if (Date.now() < programScrollUntilRef.current) return;
-      if (autoScroll && !pausedByManualScroll) {
-        setPausedByManualScroll(true);
-        showHint("Rolagem manual assumida · automática pausada");
-      }
-    };
-
-    window.addEventListener("wheel", handleManualInterrupt, { passive: true });
-    window.addEventListener("touchmove", handleManualInterrupt, { passive: true });
     return () => {
-      window.removeEventListener("wheel", handleManualInterrupt);
-      window.removeEventListener("touchmove", handleManualInterrupt);
       if (timerRef.current) window.clearTimeout(timerRef.current);
     };
-  }, [autoScroll, pausedByManualScroll, showHint]);
+  }, []);
 
   const scrollToTarget = useCallback(
     (element: HTMLElement | null) => {
-      if (!element || !autoScroll || pausedByManualScroll) return;
+      if (!element || !autoScroll) return;
       programScrollUntilRef.current = Date.now() + 900;
       window.setTimeout(() => {
         element.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 160);
     },
-    [autoScroll, pausedByManualScroll]
+    [autoScroll]
   );
 
   const toggleAutoScroll = useCallback(() => {
-    if (pausedByManualScroll) {
-      setPausedByManualScroll(false);
-      setAutoScroll(true);
-      showHint("Rolagem automática ligada");
-      return;
-    }
     const next = !autoScroll;
     setAutoScroll(next);
     setPausedByManualScroll(false);
     showHint(next ? "Rolagem automática ligada" : "Rolagem automática desligada");
-  }, [autoScroll, pausedByManualScroll, showHint]);
+  }, [autoScroll, showHint]);
 
   const setAutoScrollEnabled = useCallback((next: boolean) => {
     setAutoScroll(next);
