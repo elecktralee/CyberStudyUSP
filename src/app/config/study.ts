@@ -7,8 +7,8 @@ export const STATUS_CEP_CURTO = "CEP aprovado · Parecer nº 8.941.642";
 export const TITULO_PESQUISA =
   "Quando buscar sintomas online afeta decisões: o papel da auto-eficácia na cybercondria";
 
-export const TEMPO_ESTIMADO = "25 a 30 minutos";
-export const TEMPO_CURTO = "25 a 30 min";
+export const TEMPO_ESTIMADO = "15 a 25 minutos";
+export const TEMPO_CURTO = "15 a 25 min";
 
 export const PESQUISADORA = {
   nome: "Érica Silva Mascarenhas",
