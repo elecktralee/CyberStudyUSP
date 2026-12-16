@@ -12,6 +12,7 @@ import {
   setOwnedDraft,
   STORAGE_KEYS,
   storage,
+  isStepComplete,
 } from "../../utils/storage";
 import { saveErrorMessage } from "../../utils/saveError";
 import { scalePages } from "../../data/scalePages";
@@ -74,6 +75,17 @@ export default function GAD7Page() {
       }
       items={GAD7_ITEMS}
       scale={GAD7_SCALE}
+      onLeave={async () => {
+        // escala já enviada e completa: reenvia o que mudou antes de sair pelo índice
+        const id = getParticipantId();
+        if (!id || !isStepComplete("gad7") || Object.keys(responses).length < 7) return;
+        storage.set(STORAGE_KEYS.GAD7_SUPPORT, Object.values(responses).reduce((a, b) => a + b, 0) >= 10);
+        try {
+          await studyApi.saveGAD7(id, responses);
+        } catch (err) {
+          if (isNetworkError(err)) enqueuePendingSync({ participantId: id, type: "gad7", payload: responses, savedAt: new Date().toISOString() });
+        }
+      }}
       pages={GAD7_PAGES}
       responses={responses}
       onSelect={handleSelect}

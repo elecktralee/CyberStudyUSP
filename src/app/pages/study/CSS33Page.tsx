@@ -12,6 +12,7 @@ import {
   setOwnedDraft,
   STORAGE_KEYS,
   storage,
+  isStepComplete,
 } from "../../utils/storage";
 import { saveErrorMessage } from "../../utils/saveError";
 import { scalePages } from "../../data/scalePages";
@@ -73,6 +74,16 @@ export default function CSS33Page() {
       }
       items={CSS33_ITEMS}
       scale={CSS33_SCALE}
+      onLeave={async () => {
+        // escala já enviada e completa: reenvia o que mudou antes de sair pelo índice
+        const id = getParticipantId();
+        if (!id || !isStepComplete("css33") || Object.keys(responses).length < 33) return;
+        try {
+          await studyApi.saveCSS33(id, responses);
+        } catch (err) {
+          if (isNetworkError(err)) enqueuePendingSync({ participantId: id, type: "css33", payload: responses, savedAt: new Date().toISOString() });
+        }
+      }}
       pages={CSS33_PAGES}
       responses={responses}
       onSelect={handleSelect}

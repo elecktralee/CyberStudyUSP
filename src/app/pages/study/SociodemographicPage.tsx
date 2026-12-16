@@ -686,11 +686,6 @@ export default function SociodemographicPage() {
             </button>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
-            <span>
-              {requiredAll.length - missingRequiredCount}/{requiredAll.length} itens obrigatórios respondidos
-            </span>
-          </div>
         </div>
       </div>
 

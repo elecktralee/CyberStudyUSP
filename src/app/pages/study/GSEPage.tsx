@@ -12,6 +12,7 @@ import {
   setOwnedDraft,
   STORAGE_KEYS,
   storage,
+  isStepComplete,
 } from "../../utils/storage";
 import { saveErrorMessage } from "../../utils/saveError";
 import { scalePages } from "../../data/scalePages";
@@ -71,6 +72,16 @@ export default function GSEPage() {
       }
       items={GSE_ITEMS}
       scale={GSE_SCALE}
+      onLeave={async () => {
+        // escala já enviada e completa: reenvia o que mudou antes de sair pelo índice
+        const id = getParticipantId();
+        if (!id || !isStepComplete("gse") || Object.keys(responses).length < 10) return;
+        try {
+          await studyApi.saveGSE(id, responses);
+        } catch (err) {
+          if (isNetworkError(err)) enqueuePendingSync({ participantId: id, type: "gse", payload: responses, savedAt: new Date().toISOString() });
+        }
+      }}
       pages={GSE_PAGES}
       responses={responses}
       onSelect={handleSelect}

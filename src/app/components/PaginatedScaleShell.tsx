@@ -28,6 +28,8 @@ interface PaginatedScaleShellProps {
   submitLabel: string;
   loading: boolean;
   apiError: string;
+  // Antes de sair pelo índice: se a escala já foi enviada e mudou, reenvia as respostas
+  onLeave?: () => Promise<void>;
 }
 
 const SCALE_SIDEBAR_ITEMS = [
@@ -53,6 +55,7 @@ export function PaginatedScaleShell({
   submitLabel,
   loading,
   apiError,
+  onLeave,
 }: PaginatedScaleShellProps) {
   const location = useLocation();
   // Vindo do índice de outra escala, abre direto na página escolhida
@@ -67,6 +70,21 @@ export function PaginatedScaleShell({
   const navigate = useNavigate();
   const [indexOpen, setIndexOpen] = useState(false);
   const [indexScale, setIndexScale] = useState<string>(stepKey);
+  const [asideOpen, setAsideOpen] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+
+  // Sair para outra etapa pelo índice: guarda as respostas e reenvia se a escala já tinha sido enviada
+  const goTo = async (path: string, page?: number) => {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await onLeave?.();
+    } catch {
+      // as respostas seguem no aparelho; o reenvio acontece no próximo "Avançar"
+    }
+    setLeaving(false);
+    navigate(path, page !== undefined ? { state: { page } } : undefined);
+  };
   const indexRef = useRef<HTMLDivElement | null>(null);
 
   const { autoScroll, toggleAutoScroll, pausedByManualScroll, scrollToTarget, activityHint, notifyPausedForEdit } =
@@ -95,7 +113,8 @@ export function PaginatedScaleShell({
 
   useEffect(() => {
     setIndexOpen(false);
-  }, [pageIdx]);
+    setAsideOpen(null);
+  }, [pageIdx, stepKey]);
 
   useEffect(() => {
     if (indexOpen) setIndexScale(stepKey);
@@ -237,26 +256,102 @@ export function PaginatedScaleShell({
             Escalas do estudo
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+            <div style={{ borderRadius: "12px", border: "1px solid var(--border)", background: "var(--surface-muted)" }}>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={asideOpen === "socio"}
+                onClick={() => setAsideOpen(asideOpen === "socio" ? null : "socio")}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setAsideOpen(asideOpen === "socio" ? null : "socio")}
+                title={asideOpen === "socio" ? "Fechar" : "Rever ou mudar os dados sociodemográficos"}
+                style={{ padding: "0.6rem 0.7rem", cursor: "pointer", fontSize: "0.84rem", fontWeight: 700, display: "flex", justifyContent: "space-between", alignItems: "center" }}
+              >
+                <span>Dados sociodemográficos</span>
+                <span style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                  {isStepComplete("socio") ? "✓" : ""}
+                  <span style={{ fontSize: "0.6rem", color: "var(--text-subtle)" }}>{asideOpen === "socio" ? "▲" : "▼"}</span>
+                </span>
+              </div>
+              {asideOpen === "socio" && (
+                <div style={{ padding: "0 0.7rem 0.6rem" }}>
+                  <button
+                    type="button"
+                    onClick={() => goTo("/sociodemografico")}
+                    style={{ width: "100%", padding: "0.4rem 0.5rem", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--surface)", cursor: "pointer", fontSize: "0.76rem", fontWeight: 600, color: "var(--text)" }}
+                  >
+                    Rever ou mudar respostas
+                  </button>
+                </div>
+              )}
+            </div>
             {SCALE_SIDEBAR_ITEMS.map((entry) => {
               const current = entry.key === stepKey;
               const done = isStepComplete(entry.key);
+              const sc = SCALE_INDEX.find((x) => x.key === entry.key);
+              const open = asideOpen === entry.key;
+              const resp = current ? responses : (sc && getOwnedDraft<Record<string, number>>(sc.draftKey, getParticipantId())) || {};
+              const toggle = () => setAsideOpen(open ? null : entry.key);
               return (
                 <div
                   key={entry.key}
                   style={{
-                    padding: "0.6rem 0.7rem",
                     borderRadius: "12px",
                     border: current ? "1.5px solid var(--primary)" : "1px solid var(--border)",
                     background: current ? "var(--primary-soft)" : "var(--surface-muted)",
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.84rem", fontWeight: 700 }}>
-                    <span>{entry.title}</span>
-                    <span>{done ? "✓" : current ? "•" : ""}</span>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={open}
+                    onClick={toggle}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && toggle()}
+                    title={open ? "Fechar páginas" : "Ver páginas desta escala"}
+                    style={{ padding: "0.6rem 0.7rem", cursor: "pointer" }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.84rem", fontWeight: 700 }}>
+                      <span>{entry.title}</span>
+                      <span style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                        {done ? "✓" : current ? "•" : ""}
+                        <span style={{ fontSize: "0.6rem", color: "var(--text-subtle)" }}>{open ? "▲" : "▼"}</span>
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "0.72rem", color: "var(--text-subtle)", marginTop: "0.15rem" }}>{entry.subtitle}</div>
                   </div>
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-subtle)", marginTop: "0.15rem" }}>
-                    {entry.subtitle}
-                  </div>
+                  {open && sc && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", padding: "0 0.7rem 0.6rem" }}>
+                      {sc.pages.map(([s0, e0], idx) => {
+                        let pageDone = true;
+                        for (let k = s0 + 1; k <= e0; k += 1) if (!(`item_${k}` in resp)) pageDone = false;
+                        const active = current && idx === pageIdx;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              setAsideOpen(null);
+                              if (current) setPageIdx(idx);
+                              else goTo(`/${entry.key}`, idx);
+                            }}
+                            title={`Página ${idx + 1} · itens ${s0 + 1}–${e0}`}
+                            style={{
+                              minWidth: "1.9rem",
+                              padding: "0.2rem 0.45rem",
+                              borderRadius: "8px",
+                              fontSize: "0.72rem",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              border: active ? "1.5px solid var(--primary)" : "1px solid var(--border)",
+                              background: active ? "var(--primary)" : pageDone ? "var(--ready-soft)" : "var(--surface)",
+                              color: active ? "#ffffff" : pageDone ? "var(--ready)" : "var(--text-muted)",
+                            }}
+                          >
+                            {sc.pages.length > 1 ? idx + 1 : "Abrir"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -504,6 +599,10 @@ export function PaginatedScaleShell({
                 );
               })}
             </div>
+            <button type="button" className="scale-index-page" onClick={() => goTo("/sociodemografico")}>
+              <span>Dados sociodemográficos · rever ou mudar</span>
+              <span>{isStepComplete("socio") ? "✓" : ""}</span>
+            </button>
             <div className="scale-index-pages">
               {(() => {
                 const sc = SCALE_INDEX.find((x) => x.key === indexScale) || SCALE_INDEX[0];
@@ -522,7 +621,7 @@ export function PaginatedScaleShell({
                       onClick={() => {
                         setIndexOpen(false);
                         if (isHere) setPageIdx(idx);
-                        else navigate(`/${sc.key}`, { state: { page: idx } });
+                        else goTo(`/${sc.key}`, idx);
                       }}
                       className={`scale-index-page ${active ? "is-active" : pageDone ? "is-done" : ""}`}
                     >
@@ -544,13 +643,9 @@ export function PaginatedScaleShell({
           aria-expanded={indexOpen}
         >
           <span className="scale-index-label">
-            Índice de respostas · {toolName}
-            <span>
-              {answeredCount}/{totalItems} {indexOpen ? "▼" : "▲"}
-            </span>
-          </span>
-          <span className="scale-index-bar">
-            <span style={{ width: `${(answeredCount / totalItems) * 100}%` }} className={allAnswered ? "is-full" : ""} />
+            <span aria-hidden="true" />
+            <span>Índice de respostas · {toolName}</span>
+            <span className="scale-index-arrow" aria-hidden="true">{indexOpen ? "▼" : "▲"}</span>
           </span>
         </button>
       </div>

@@ -50,6 +50,14 @@ interface Trial {
   click_y: number | null;
   screen_taps: ScreenTap[];
   mouse_trail: MousePoint[];
+  // Pausas: horário (ms desde 1970) da escolha e da coleta, tempo com a página escondida
+  // antes da escolha e na tela de resultado, e se a jogada veio logo após a pessoa voltar ao jogo
+  ts_escolha?: number;
+  ts_coleta?: number | null;
+  oculto_ms?: number;
+  oculto_resultado_ms?: number;
+  retomada?: boolean;
+  retomada_apos_ms?: number | null;
 }
 
 // Trilha do mouse no PC durante a escolha (amostrada), para o mapa de hesitação
@@ -179,6 +187,18 @@ export default function IGTPage() {
   const screenTapsRef = useRef<ScreenTap[]>([]);
 
   const mouseTrailRef = useRef<MousePoint[]>([]);
+  // Tempo com a página escondida (tela apagada, outro app ou aba) desde o último zeramento
+  const ocultoDesdeRef = useRef<number | null>(document.visibilityState === "hidden" ? Date.now() : null);
+  const ocultoAcumRef = useRef(0);
+  const tomarOculto = () => {
+    const agora = Date.now();
+    const total = ocultoAcumRef.current + (ocultoDesdeRef.current != null ? agora - ocultoDesdeRef.current : 0);
+    ocultoAcumRef.current = 0;
+    if (ocultoDesdeRef.current != null) ocultoDesdeRef.current = agora;
+    return total;
+  };
+  // Preenchido quando o jogo é reaberto com jogadas já feitas; vai na próxima jogada
+  const retomadaRef = useRef<{ apos_ms: number | null } | null>(null);
   const relToTable = (x: number, y: number) => {
     const r = document.querySelector(".table-stage")?.getBoundingClientRect();
     return r && r.width > 0 && r.height > 0
@@ -265,8 +285,12 @@ export default function IGTPage() {
       if (savedTrials.length >= IGT_TOTAL_TRIALS) {
         setPhase("results");
       } else {
+        const ult = savedTrials[savedTrials.length - 1];
+        const ultTs = ult?.ts_coleta || ult?.ts_escolha;
+        retomadaRef.current = { apos_ms: typeof ultTs === "number" ? Math.max(0, Date.now() - ultTs) : null };
         setPhase("choosing");
         trialStartTime.current = Date.now();
+        tomarOculto();
       }
     }
   }, []);
@@ -280,7 +304,13 @@ export default function IGTPage() {
       }
     };
     const onVis = () => {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") {
+        if (ocultoDesdeRef.current == null) ocultoDesdeRef.current = Date.now();
+        flush();
+      } else if (ocultoDesdeRef.current != null) {
+        ocultoAcumRef.current += Date.now() - ocultoDesdeRef.current;
+        ocultoDesdeRef.current = null;
+      }
     };
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onVis);
@@ -333,7 +363,11 @@ export default function IGTPage() {
     const posIdx = deckMapping.indexOf(deckId);
 
     const pid = getParticipantId();
-    const responseTime = Date.now() - trialStartTime.current;
+    const tsEscolha = Date.now();
+    const responseTime = tsEscolha - trialStartTime.current;
+    const ocultoMs = tomarOculto();
+    const retomada = retomadaRef.current;
+    retomadaRef.current = null;
     hoverEventsRef.current.forEach((ev) => {
       if (ev.exit_ms === -1) ev.exit_ms = responseTime;
     });
@@ -380,6 +414,12 @@ export default function IGTPage() {
       click_y: null,
       screen_taps: screenTaps,
       mouse_trail: mouseTrail,
+      ts_escolha: tsEscolha,
+      ts_coleta: null,
+      oculto_ms: ocultoMs,
+      oculto_resultado_ms: 0,
+      retomada: Boolean(retomada),
+      retomada_apos_ms: retomada ? retomada.apos_ms : null,
     };
 
     const newTrials = [...trials, trial];
@@ -444,19 +484,27 @@ export default function IGTPage() {
   const collect = (event?: React.MouseEvent<HTMLButtonElement>) => {
     if (phase !== "feedback") return;
     const pid = getParticipantId();
-    if (trials.length > 0 && typeof event?.clientX === "number") {
-      const updated = trials.map((t, i) =>
-        i === trials.length - 1 ? { ...t, click_x: Math.round(event.clientX), click_y: Math.round(event.clientY) } : t
+    const tsColeta = Date.now();
+    const ocultoResultado = tomarOculto();
+    let atual = trials;
+    if (trials.length > 0) {
+      const temClique = typeof event?.clientX === "number";
+      atual = trials.map((t, i) =>
+        i === trials.length - 1
+          ? {
+              ...t,
+              ...(temClique ? { click_x: Math.round(event!.clientX), click_y: Math.round(event!.clientY) } : {}),
+              ts_coleta: tsColeta,
+              oculto_resultado_ms: ocultoResultado,
+            }
+          : t
       );
-      setTrials(updated);
-      latestTrialsRef.current = updated;
-      setOwnedDraft(STORAGE_KEYS.IGT_TRIALS, pid, updated);
-      if (updated.length >= IGT_TOTAL_TRIALS) {
-        saveAndCelebrate(updated, balance);
-        return;
-      }
-    } else if (trials.length >= IGT_TOTAL_TRIALS) {
-      saveAndCelebrate(trials, balance);
+      setTrials(atual);
+      latestTrialsRef.current = atual;
+      setOwnedDraft(STORAGE_KEYS.IGT_TRIALS, pid, atual);
+    }
+    if (atual.length >= IGT_TOTAL_TRIALS) {
+      saveAndCelebrate(atual, balance);
       return;
     }
     setPhase("choosing");
@@ -541,6 +589,7 @@ export default function IGTPage() {
               onClick={() => {
                 setPhase("choosing");
                 trialStartTime.current = Date.now();
+                tomarOculto();
               }}
               className="btn-primary is-ready"
             >

@@ -1390,22 +1390,20 @@
     display: none;
   }
 
-  .scale-shell {
-    padding-bottom: 4.6rem;
-  }
-
+  /* Gruda no rodapé da tela ao rolar e, no fim da página, fica colado logo acima da faixa do CEP */
   .scale-index-dock {
     display: flex;
     flex-direction: column;
-    position: fixed;
-    left: 0;
-    right: 0;
+    position: sticky;
     bottom: 0;
     z-index: 40;
+    margin: 1rem -1rem -2.75rem;
     background: var(--surface);
-    border-top: 1px solid var(--border);
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
     box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.12);
-    padding: 0.55rem 1rem calc(0.6rem + env(safe-area-inset-bottom));
+    padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
   }
 
   .scale-index-toggle {
@@ -1420,16 +1418,21 @@
     cursor: pointer;
   }
 
+  /* rótulo centralizado; a seta fica numa coluna de 36px, alinhada com o botão de tema do cabeçalho */
   .scale-index-label {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 36px 1fr 36px;
+    align-items: center;
     width: 100%;
     font-size: 0.78rem;
     font-weight: 700;
+    text-align: center;
   }
 
-  .scale-index-label > span {
+  .scale-index-arrow {
+    font-size: 0.55rem;
     color: var(--text-subtle);
+    justify-self: center;
   }
 
   .scale-index-bar {

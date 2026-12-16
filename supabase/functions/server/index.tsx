@@ -740,6 +740,7 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
         click_y: trial.click_y == null ? null : Math.round(Number(trial.click_y)),
         screen_taps: Array.isArray(trial.screen_taps) ? trial.screen_taps.slice(0, 200) : [],
         mouse_trail: Array.isArray(trial.mouse_trail) ? trial.mouse_trail.slice(0, 600) : [],
+        ...tempoDaJogada(trial),
         advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
         input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
         session_status: "complete",
@@ -849,6 +850,7 @@ app.post("/make-server-ba772e44/study/igt-progress/:id", async (c) => {
         click_y: trial.click_y == null ? null : Math.round(Number(trial.click_y)),
         screen_taps: Array.isArray(trial.screen_taps) ? trial.screen_taps.slice(0, 200) : [],
         mouse_trail: Array.isArray(trial.mouse_trail) ? trial.mouse_trail.slice(0, 600) : [],
+        ...tempoDaJogada(trial),
         advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
         input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
         session_status: "partial",
@@ -1378,6 +1380,23 @@ app.post("/make-server-ba772e44/admin/find-code", async (c) => {
     return c.json({ success: false, error: "Erro interno no servidor." }, 500);
   }
 });
+
+// Pausas e retomadas por jogada: horário da escolha e da coleta, tempo com a página escondida
+// (tela apagada, troca de app ou de aba) e se a jogada veio logo depois de a pessoa voltar ao jogo.
+function numOuNulo(v: unknown, max = 7 * 24 * 3600 * 1000) {
+  const n = Number(v);
+  return v == null || !Number.isFinite(n) || n < 0 ? null : Math.min(Math.round(n), max);
+}
+function tempoDaJogada(trial: any) {
+  return {
+    ts_escolha: numOuNulo(trial.ts_escolha, Number.MAX_SAFE_INTEGER),
+    ts_coleta: numOuNulo(trial.ts_coleta, Number.MAX_SAFE_INTEGER),
+    oculto_ms: numOuNulo(trial.oculto_ms) ?? 0,
+    oculto_resultado_ms: numOuNulo(trial.oculto_resultado_ms) ?? 0,
+    retomada: trial.retomada === true,
+    retomada_apos_ms: numOuNulo(trial.retomada_apos_ms),
+  };
+}
 
 app.get("/make-server-ba772e44/admin/igt-trials", async (c) => {
   try {

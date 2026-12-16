@@ -71,6 +71,13 @@ export default function TCLEPage() {
   };
 
   const continuarIdade = async () => {
+    // Código já criado nesta sessão: segue para o termo sem pedir outro ao servidor (não troca nem duplica)
+    if (faixa === "adulto" && codigoConfirmado) {
+      setGateError("");
+      setEtapa("termo");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     if (faixa !== "adulto" || !codigoValido) return;
     setLoading(true);
     setGateError("");
@@ -102,6 +109,8 @@ export default function TCLEPage() {
       setGateError(
         msg === "Este participante já tem um código pessoal definido."
           ? "Este aparelho já está ligado a outro código pessoal. Se você já começou a participar, volte à página inicial e use “Retomar”. Se começou agora como nova pessoa, clique em Voltar e escolha “Começar do zero”."
+          : (e as { status?: number } | null)?.status
+          ? "Não foi possível guardar seu código pessoal agora. Toque em continuar de novo; se persistir, volte à página inicial e comece outra vez."
           : "Não foi possível guardar seu código pessoal. Verifique sua conexão e tente novamente."
       );
     } finally {
@@ -210,7 +219,24 @@ export default function TCLEPage() {
               </div>
             )}
 
-            {faixa === "adulto" && (
+            {faixa === "adulto" && codigoConfirmado && (
+              <div
+                style={{
+                  padding: "1.1rem",
+                  borderRadius: "16px",
+                  border: "1.5px solid var(--primary)",
+                  background: "var(--primary-soft)",
+                  fontSize: "0.9rem",
+                  lineHeight: 1.55,
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: "0.96rem" }}>Seu código pessoal já foi criado</div>
+                <div style={{ fontFamily: "monospace", fontSize: "1.25rem", fontWeight: 800, margin: "0.4rem 0" }}>{codigoConfirmado}</div>
+                Ele continua o mesmo até o fim da participação. Toque em continuar para seguir ao termo.
+              </div>
+            )}
+
+            {faixa === "adulto" && !codigoConfirmado && (
               <div
                 style={{
                   padding: "1.1rem",
@@ -338,7 +364,7 @@ export default function TCLEPage() {
               <button
                 type="button"
                 onClick={continuarIdade}
-                disabled={faixa !== "adulto" || !codigoValido || loading}
+                disabled={faixa !== "adulto" || (!codigoValido && !codigoConfirmado) || loading}
                 className={`btn-primary ${faixa === "adulto" && codigoValido && !loading ? "is-ready" : ""}`}
               >
                 {loading ? "Gerando código..." : "Continuar ao TCLE →"}
