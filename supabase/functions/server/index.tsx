@@ -214,18 +214,6 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
     const browser = ua.match(/(Chrome|Firefox|Safari|Edge|OPR|Opera)[/\s](\d+)/)?.[1] || "Unknown";
     const os = ua.match(/(Windows NT|Mac OS X|Linux|Android|iOS|iPhone OS)/)?.[1]?.replace("NT", "").replace("OS X", "macOS").replace("iPhone OS", "iOS") || "Unknown";
 
-    let geo = { country: null as string | null, state: null as string | null, city: null as string | null };
-    const isPrivateIp = !ip || ip === "unknown" || /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
-    if (!isPrivateIp) {
-      try {
-        const r = await fetch(`https://ipapi.co/${ip}/json/`, { signal: AbortSignal.timeout(3000) });
-        if (r.ok) {
-          const g = await r.json();
-          geo = { country: g.country_name || null, state: g.region || null, city: g.city || null };
-        }
-      } catch (e) { console.log("Geo lookup failed:", e); }
-    }
-
     const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
     const src = sanitizeSrc(body?.src);
     const igtGroup = Math.floor(Math.random() * 4);
@@ -237,13 +225,9 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
       session_end: null,
       duration_minutes: null,
       user_agent: ua,
-      ip_address: ip,
       device_type: deviceType,
       browser,
       os,
-      country: geo.country,
-      state: geo.state,
-      city: geo.city,
       igt_group: igtGroup,
       status: "in_progress",
       created_at: now,
@@ -260,10 +244,6 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
         device_type: deviceType,
         browser,
         os,
-        country: geo.country,
-        state: geo.state,
-        city: geo.city,
-        ip_address: ip,
         user_agent: ua,
         created_at: now,
         updated_at: now,
@@ -1186,6 +1166,8 @@ app.delete("/make-server-ba772e44/admin/participants/:id", async (c) => {
       kv.del(`gse:${id}`),
       kv.del(`igt_sum:${id}`),
       kv.del(`share:${id}`),
+      kv.del(`igt_prog:${id}`),
+      kv.del(`bai:${id}`),
     ]);
 
     const supabase = createClient(
@@ -1199,6 +1181,15 @@ app.delete("/make-server-ba772e44/admin/participants/:id", async (c) => {
     if (delErr) {
       console.log("Error deleting igt_trials for participant:", id, delErr);
       return c.json({ success: false, error: "Erro ao apagar tentativas do IGT." }, 500);
+    }
+
+    // Apaga também nas tabelas relacionais (a tabela participantes por último).
+    for (const table of ["jogadas_igt", "respostas_escalas", "compartilhamentos", "participantes"]) {
+      const { error } = await supabase.from(table).delete().eq("participant_id", id);
+      if (error) {
+        console.log(`Error deleting from ${table} for participant:`, id, error);
+        return c.json({ success: false, error: "Erro ao apagar os registros do participante." }, 500);
+      }
     }
 
     return c.json({ success: true });
