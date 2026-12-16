@@ -99,6 +99,8 @@ export const studyApi = {
         gse: Record<string, number> | null;
         igtSummary: Record<string, any> | null;
         igtTrials: any[] | null;
+        igtPools: Record<string, number[]> | null;
+        igtBalance: number | null;
       };
     }>(`/study/state/${id}`),
 
@@ -109,14 +111,14 @@ export const studyApi = {
     }),
 
   // Progresso parcial (1..99). Grava no kv com session_status="partial", fora da análise principal.
-  saveIGTProgress: (id: string, trials: any[]) =>
+  saveIGTProgress: (id: string, trials: any[], pools?: unknown, balance?: number) =>
     request<{ success: boolean; saved: number; igt_trials_saved: number }>(`/study/igt-progress/${id}`, {
       method: "POST",
-      body: JSON.stringify({ trials }),
+      body: JSON.stringify({ trials, pools, balance }),
     }),
 
   // Envio final ao fechar/esconder a aba (keepalive preserva o header de Authorization, diferente de sendBeacon).
-  flushIGTProgress: (id: string, trials: any[]) => {
+  flushIGTProgress: (id: string, trials: any[], pools?: unknown, balance?: number) => {
     try {
       fetch(`${BASE}/study/igt-progress/${id}`, {
         method: "POST",
@@ -125,7 +127,7 @@ export const studyApi = {
           "Content-Type": "application/json",
           Authorization: `Bearer ${publicAnonKey}`,
         },
-        body: JSON.stringify({ trials }),
+        body: JSON.stringify({ trials, pools, balance }),
       });
     } catch {
       /* ignore */

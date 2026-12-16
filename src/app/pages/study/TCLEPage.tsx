@@ -24,7 +24,10 @@ const TOC_SECTIONS = [
 export default function TCLEPage() {
   const navigate = useNavigate();
 
-  const [etapa, setEtapa] = useState<"idade" | "termo">("idade");
+  // Quem já tem código neste aparelho vai direto ao termo: a triagem não gera um segundo código
+  const [etapa, setEtapa] = useState<"idade" | "termo">(() =>
+    storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) ? "termo" : "idade"
+  );
   const [faixa, setFaixa] = useState<Faixa>(null);
   const [letras, setLetras] = useState("");
   const [dia, setDia] = useState("");
@@ -37,7 +40,9 @@ export default function TCLEPage() {
   const [aceitouTermo, setAceitouTermo] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [tocOpen, setTocOpen] = useState(true);
+  const [tocOpen, setTocOpen] = useState(
+    () => typeof window === "undefined" || window.matchMedia("(min-width: 901px)").matches
+  );
 
   const diaNum = Number(dia);
   const mesNum = Number(mes);

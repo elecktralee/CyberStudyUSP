@@ -81,6 +81,8 @@ export function restoreSessionFromServerState(
       gse: Record<string, number> | null;
       igtSummary?: Record<string, any> | null;
       igtTrials: any[] | null;
+      igtPools?: Record<string, number[]> | null;
+      igtBalance?: number | null;
     };
   }
 ) {
@@ -125,8 +127,12 @@ export function restoreSessionFromServerState(
   if (state.data?.igtTrials && state.data.igtTrials.length > 0) {
     setOwnedDraft(STORAGE_KEYS.IGT_TRIALS, id, state.data.igtTrials);
     const last = state.data.igtTrials[state.data.igtTrials.length - 1];
-    if (last && typeof last.running_total === "number") {
-      setOwnedDraft(STORAGE_KEYS.IGT_BALANCE, id, last.running_total);
+    const balance = typeof state.data.igtBalance === "number" ? state.data.igtBalance : last?.running_total;
+    if (typeof balance === "number") {
+      setOwnedDraft(STORAGE_KEYS.IGT_BALANCE, id, balance);
+    }
+    if (state.data.igtPools) {
+      setOwnedDraft(STORAGE_KEYS.IGT_DECK_INDEXES, id, state.data.igtPools);
     }
   }
   touchLastActivity();

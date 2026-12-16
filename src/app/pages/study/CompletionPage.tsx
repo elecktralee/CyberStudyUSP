@@ -150,8 +150,7 @@ export default function CompletionPage() {
           await nav.share({
             files: [asset.file],
             title: "Cybercondria e Tomada de Decisão (USP)",
-            text: SHARE_TEXT,
-            url: shareUrl,
+            text: fullInviteText,
           });
           trackShare("image");
           setShareMsg("Card compartilhado!");
@@ -367,7 +366,7 @@ export default function CompletionPage() {
           </div>
         </aside>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+        <div className="end-main" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
           <section className="study-card">
             <span className="stage-pill" style={{ background: "var(--ready-soft)", color: "var(--ready)" }}>
               Participação finalizada
@@ -382,6 +381,7 @@ export default function CompletionPage() {
 
           {pendingItems.length > 0 && (
             <section
+              className="end-pending"
               aria-label="Pendência de envio local"
               style={{
                 padding: "1.2rem",

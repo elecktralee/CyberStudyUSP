@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { StudyLayout } from "../../components/StudyLayout";
 import { studyApi } from "../../utils/api";
 import { clearPendingSyncType } from "../../utils/pendingSync";
-import { clearStudyData, storage, STORAGE_KEYS } from "../../utils/storage";
+import { clearStudyData, restoreSessionFromServerState, storage, STORAGE_KEYS } from "../../utils/storage";
 
 export default function ParticipantLoginPage() {
   const navigate = useNavigate();
@@ -64,6 +64,14 @@ export default function ParticipantLoginPage() {
       }
 
       storage.set(STORAGE_KEYS.COMPLETED_STEPS, done);
+
+      // Traz do servidor as respostas e o IGT parcial (saldo e baralhos) para continuar em qualquer aparelho
+      try {
+        const st = await studyApi.getState(res.participantId);
+        restoreSessionFromServerState(res.participantId, st);
+      } catch {
+        // segue com as etapas acima; as telas mostram o que estiver salvo neste aparelho
+      }
 
       navigate(
         res.steps.completed

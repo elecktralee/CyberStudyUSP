@@ -42,19 +42,42 @@ interface Trial {
   response_time_ms: number;
   mouse_hovers: HoverEvent[];
   hover_switches: number;
-  selection_switches: number;
   advantageous: boolean;
   input_type: string;
   deck_tap_x: number | null;
   deck_tap_y: number | null;
   click_x: number | null;
   click_y: number | null;
+  screen_taps: ScreenTap[];
+  mouse_trail: MousePoint[];
+}
+
+// Trilha do mouse no PC durante a escolha (amostrada), para o mapa de hesitação
+interface MousePoint {
+  x: number;
+  y: number;
+  t_ms: number;
+  alvo: string;
+  bx: number | null;
+  by: number | null;
+}
+
+// Cada toque na tela do jogo: posição, instante desde o início da rodada e onde caiu
+interface ScreenTap {
+  x: number;
+  y: number;
+  t_ms: number;
+  alvo: string;
+  fase: "escolha" | "resultado";
+  vw: number;
+  vh: number;
+  bx: number | null;
+  by: number | null;
 }
 
 type Phase = "instructions" | "choosing" | "feedback" | "saving" | "results";
 
 const REWARD_COUNT = 14;
-const FEEDBACK_PAUSE_MS = 1600;
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v);
@@ -139,8 +162,6 @@ export default function IGTPage() {
   const [lastTrial, setLastTrial] = useState<Trial | null>(null);
   const [group, setGroup] = useState(0);
   const [chosenDeck, setChosenDeck] = useState<DeckId | null>(null);
-  const [markedDeck, setMarkedDeck] = useState<DeckId | null>(null);
-  const selectionSwitchesRef = useRef(0);
   const [apiError, setApiError] = useState("");
   const [savedOffline, setSavedOffline] = useState(false);
 
@@ -153,8 +174,60 @@ export default function IGTPage() {
   const hoverEventsRef = useRef<HoverEvent[]>([]);
   const progressTimer = useRef<number | null>(null);
   const latestTrialsRef = useRef<Trial[]>([]);
-  const feedbackTimer = useRef<number | null>(null);
-  const deckTapRef = useRef<{ x: number; y: number } | null>(null);
+  const latestPoolsRef = useRef<DeckPools | null>(null);
+  const latestBalanceRef = useRef<number>(IGT_INITIAL_BALANCE);
+  const screenTapsRef = useRef<ScreenTap[]>([]);
+
+  const mouseTrailRef = useRef<MousePoint[]>([]);
+  const relToTable = (x: number, y: number) => {
+    const r = document.querySelector(".table-stage")?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0
+      ? { bx: Math.round(((x - r.left) / r.width) * 1000) / 1000, by: Math.round(((y - r.top) / r.height) * 1000) / 1000 }
+      : { bx: null, by: null };
+  };
+
+  // No PC: guarda por onde o mouse passeia antes da escolha (um ponto a cada 50 ms, no máximo 600 por rodada)
+  useEffect(() => {
+    if (phase !== "choosing") return;
+    let last = 0;
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const now = Date.now();
+      if (now - last < 50 || mouseTrailRef.current.length >= 600) return;
+      last = now;
+      const el = (e.target as HTMLElement | null)?.closest?.("[data-alvo]") as HTMLElement | null;
+      mouseTrailRef.current.push({
+        x: Math.round(e.clientX),
+        y: Math.round(e.clientY),
+        t_ms: now - trialStartTime.current,
+        alvo: el?.dataset.alvo || "fora",
+        ...relToTable(e.clientX, e.clientY),
+      });
+    };
+    document.addEventListener("pointermove", onMove, true);
+    return () => document.removeEventListener("pointermove", onMove, true);
+  }, [phase]);
+
+  // Registra qualquer toque na tela inteira durante o jogo (base para mapa de calor)
+  useEffect(() => {
+    if (phase !== "choosing" && phase !== "feedback") return;
+    const onPointerDown = (e: PointerEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest?.("[data-alvo]") as HTMLElement | null;
+      screenTapsRef.current.push({
+        x: Math.round(e.clientX),
+        y: Math.round(e.clientY),
+        t_ms: Date.now() - trialStartTime.current,
+        alvo: el?.dataset.alvo || "fora",
+        fase: phase === "feedback" ? "resultado" : "escolha",
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        // Posição relativa à mesa dos baralhos (0 a 1), comparável entre telas de tamanhos diferentes
+        ...relToTable(e.clientX, e.clientY),
+      });
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [phase]);
 
   const handleHoverEnter = (deckId: DeckId) => {
     hoverEventsRef.current.push({
@@ -185,6 +258,8 @@ export default function IGTPage() {
     if (savedTrials.length > 0) {
       setTrials(savedTrials);
       latestTrialsRef.current = savedTrials;
+      latestPoolsRef.current = savedPools ?? null;
+      latestBalanceRef.current = savedBalance ?? IGT_INITIAL_BALANCE;
       setBalance(savedBalance ?? IGT_INITIAL_BALANCE);
       if (savedPools) setPools(savedPools);
       if (savedTrials.length >= IGT_TOTAL_TRIALS) {
@@ -201,7 +276,7 @@ export default function IGTPage() {
       const pid = getParticipantId();
       const t = latestTrialsRef.current;
       if (pid && t.length > 0 && t.length < IGT_TOTAL_TRIALS) {
-        studyApi.flushIGTProgress(pid, t);
+        studyApi.flushIGTProgress(pid, t, latestPoolsRef.current, latestBalanceRef.current);
       }
     };
     const onVis = () => {
@@ -213,7 +288,6 @@ export default function IGTPage() {
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVis);
       if (progressTimer.current) window.clearTimeout(progressTimer.current);
-      if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current);
     };
   }, []);
 
@@ -253,34 +327,9 @@ export default function IGTPage() {
     }
   };
 
-  const startNextRound = () => {
-    if (feedbackTimer.current) {
-      window.clearTimeout(feedbackTimer.current);
-      feedbackTimer.current = null;
-    }
-    setPhase("choosing");
-    setChosenDeck(null);
-    setMarkedDeck(null);
-    selectionSwitchesRef.current = 0;
-    deckTapRef.current = null;
-    hoverEventsRef.current = [];
-    trialStartTime.current = Date.now();
-  };
-
-  const handleMarkDeck = (deckId: DeckId, event?: React.MouseEvent<HTMLButtonElement>) => {
+  // Toque no baralho = escolha (como na versão de 15/12): a carta vira na hora
+  const chooseDeck = (deckId: DeckId, event?: React.MouseEvent<HTMLButtonElement>) => {
     if (phase !== "choosing" || trials.length >= IGT_TOTAL_TRIALS) return;
-    if (markedDeck !== null && markedDeck !== deckId) {
-      selectionSwitchesRef.current += 1;
-    }
-    if (event) {
-      deckTapRef.current = { x: event.clientX, y: event.clientY };
-    }
-    setMarkedDeck(deckId);
-  };
-
-  const commitSelection = (event?: React.MouseEvent<HTMLButtonElement>) => {
-    if (phase !== "choosing" || !markedDeck || trials.length >= IGT_TOTAL_TRIALS) return;
-    const deckId = markedDeck;
     const posIdx = deckMapping.indexOf(deckId);
 
     const pid = getParticipantId();
@@ -301,10 +350,10 @@ export default function IGTPage() {
         ? "touch"
         : "mouse");
 
-    const selectionSwitches = selectionSwitchesRef.current;
-    const tap = deckTapRef.current;
-    const clickX = typeof event?.clientX === "number" ? Math.round(event.clientX) : null;
-    const clickY = typeof event?.clientY === "number" ? Math.round(event.clientY) : null;
+    const screenTaps = screenTapsRef.current;
+    screenTapsRef.current = [];
+    const mouseTrail = mouseTrailRef.current;
+    mouseTrailRef.current = [];
     const trialNum = trials.length + 1;
     const { loss, newPools } = drawLoss(deckId, pools);
     const gain = IGT_DECKS[deckId].gain;
@@ -322,13 +371,14 @@ export default function IGTPage() {
       response_time_ms: responseTime,
       mouse_hovers: hovers,
       hover_switches: hoverSwitches,
-      selection_switches: selectionSwitches,
       advantageous: isAdvantageous(deckId),
       input_type: inputType,
-      deck_tap_x: tap ? Math.round(tap.x) : null,
-      deck_tap_y: tap ? Math.round(tap.y) : null,
-      click_x: clickX,
-      click_y: clickY,
+      deck_tap_x: typeof event?.clientX === "number" ? Math.round(event.clientX) : null,
+      deck_tap_y: typeof event?.clientY === "number" ? Math.round(event.clientY) : null,
+      click_x: null,
+      click_y: null,
+      screen_taps: screenTaps,
+      mouse_trail: mouseTrail,
     };
 
     const newTrials = [...trials, trial];
@@ -343,25 +393,43 @@ export default function IGTPage() {
     setOwnedDraft(STORAGE_KEYS.IGT_BALANCE, pid, newBalance);
 
     latestTrialsRef.current = newTrials;
+    latestPoolsRef.current = newPools;
+    latestBalanceRef.current = newBalance;
     if (pid && newTrials.length < IGT_TOTAL_TRIALS) {
       if (progressTimer.current) window.clearTimeout(progressTimer.current);
       progressTimer.current = window.setTimeout(() => {
         const latest = latestTrialsRef.current;
         if (latest.length > 0 && latest.length < IGT_TOTAL_TRIALS) {
-          studyApi.saveIGTProgress(pid, latest).catch(() => {});
+          studyApi.saveIGTProgress(pid, latest, latestPoolsRef.current, latestBalanceRef.current).catch(() => {});
         }
       }, 1200);
     }
 
-    if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current);
-    feedbackTimer.current = window.setTimeout(() => {
-      feedbackTimer.current = null;
-      if (newTrials.length >= IGT_TOTAL_TRIALS) {
-        saveAndCelebrate(newTrials, newBalance);
-      } else {
-        startNextRound();
+  };
+
+  // Um toque em "Coletar e continuar" fecha a rodada e já abre a próxima
+  const collect = (event?: React.MouseEvent<HTMLButtonElement>) => {
+    if (phase !== "feedback") return;
+    const pid = getParticipantId();
+    if (trials.length > 0 && typeof event?.clientX === "number") {
+      const updated = trials.map((t, i) =>
+        i === trials.length - 1 ? { ...t, click_x: Math.round(event.clientX), click_y: Math.round(event.clientY) } : t
+      );
+      setTrials(updated);
+      latestTrialsRef.current = updated;
+      setOwnedDraft(STORAGE_KEYS.IGT_TRIALS, pid, updated);
+      if (updated.length >= IGT_TOTAL_TRIALS) {
+        saveAndCelebrate(updated, balance);
+        return;
       }
-    }, FEEDBACK_PAUSE_MS);
+    } else if (trials.length >= IGT_TOTAL_TRIALS) {
+      saveAndCelebrate(trials, balance);
+      return;
+    }
+    setPhase("choosing");
+    setChosenDeck(null);
+    hoverEventsRef.current = [];
+    trialStartTime.current = Date.now();
   };
 
   if (phase === "instructions") {
@@ -410,8 +478,8 @@ export default function IGTPage() {
               <strong>2. Veja o ganho e a taxa:</strong> toda carta entrega um ganho fictício e algumas cobram taxa para o banco.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>3. Confirme e siga:</strong> toque no baralho e depois em <strong>Coletar e continuar</strong>. O resultado aparece por um instante e a próxima rodada começa sozinha. Você começa com{" "}
-              <strong>{fmt(IGT_INITIAL_BALANCE)}</strong> e fará <strong>{IGT_TOTAL_TRIALS} escolhas</strong> em 5 blocos de 20 cartas.
+              <strong>3. Colete para seguir:</strong> você começa com <strong>{fmt(IGT_INITIAL_BALANCE)}</strong> e fará{" "}
+              <strong>{IGT_TOTAL_TRIALS} escolhas</strong> em 5 blocos de 20 cartas.
             </p>
           </div>
 
@@ -712,7 +780,7 @@ export default function IGTPage() {
             {deckMapping.map((deckId, posIdx) => {
               const isChosen = phase === "feedback" && chosenDeck === deckId;
               const isOther = phase === "feedback" && chosenDeck !== deckId;
-              const disabled = phase !== "choosing";
+              const disabled = phase !== "choosing" || trials.length >= IGT_TOTAL_TRIALS;
 
               return (
                 <div
@@ -723,16 +791,13 @@ export default function IGTPage() {
                     alignItems: "center",
                     gap: "0.35rem",
                     opacity: isOther ? 0.35 : 1,
-                    transform: phase === "choosing" && markedDeck === deckId ? "translateY(-6px)" : "none",
-                    outline: phase === "choosing" && markedDeck === deckId ? "3px solid var(--primary)" : "none",
-                    outlineOffset: "4px",
-                    borderRadius: "14px",
-                    transition: "opacity 0.22s ease, transform 0.15s ease, outline 0.15s ease",
+                    transition: "opacity 0.22s ease",
                   }}
                 >
                   <button
                     type="button"
-                    onClick={(e) => handleMarkDeck(deckId, e)}
+                    onClick={(e) => chooseDeck(deckId, e)}
+                    data-alvo={`baralho_${posIdx + 1}`}
                     onMouseEnter={() => {
                       if (!disabled) handleHoverEnter(deckId);
                     }}
@@ -847,18 +912,18 @@ export default function IGTPage() {
                 </span>
               </div>
 
+              <button
+                type="button"
+                onClick={(e) => collect(e)}
+                data-alvo="coletar"
+                className="btn-primary is-ready igt-collect-btn"
+              >
+                {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo" : "Coletar e continuar"}
+              </button>
             </>
-          ) : phase === "choosing" && markedDeck ? (
-            <button
-              type="button"
-              onClick={(e) => commitSelection(e)}
-              className="btn-primary is-ready igt-collect-btn"
-            >
-              Coletar e continuar
-            </button>
           ) : (
             <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-muted)", fontWeight: 600 }}>
-              Toque em um dos 4 baralhos acima para escolher.
+              Toque em um dos 4 baralhos acima para virar uma carta.
             </p>
           )}
         </div>

@@ -60,6 +60,7 @@ export function PaginatedScaleShell({
   const itemRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const navigate = useNavigate();
   const [indexOpen, setIndexOpen] = useState(false);
+  const indexRef = useRef<HTMLDivElement | null>(null);
 
   const { autoScroll, toggleAutoScroll, pausedByManualScroll, scrollToTarget, activityHint, notifyPausedForEdit } =
     useAutoScroll(true);
@@ -75,6 +76,19 @@ export function PaginatedScaleShell({
       window.removeEventListener("offline", onOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (!indexOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (indexRef.current && !indexRef.current.contains(e.target as Node)) setIndexOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [indexOpen]);
+
+  useEffect(() => {
+    setIndexOpen(false);
+  }, [pageIdx]);
 
   useEffect(() => {
     setReverseNextItem(null);
@@ -446,7 +460,7 @@ export function PaginatedScaleShell({
               </button>
             </div>
 
-            <div className="scale-mobile-index" aria-label="Índice de respostas no celular">
+            <div ref={indexRef} className="scale-mobile-index" aria-label="Índice de respostas no celular">
               <button
                 type="button"
                 onClick={() => setIndexOpen((v) => !v)}

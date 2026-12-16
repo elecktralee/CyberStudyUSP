@@ -439,12 +439,24 @@ app.get("/make-server-ba772e44/study/state/:id", async (c) => {
     ]);
 
     let igtTrials: any[] = [];
+    let igtPools: any = null;
+    let igtBalance: number | null = null;
     if (igtSumRec) {
       igtTrials = ((await kv.getByPrefix(`igt_trial:${id}:`)) as any[]).sort(
         (a, b) => Number(a?.trial_number || 0) - Number(b?.trial_number || 0)
       );
-    } else if (Array.isArray((await kv.get(`igt_prog:${id}`))?.trials)) {
-      igtTrials = (await kv.get(`igt_prog:${id}`)).trials;
+    } else {
+      const prog = await kv.get(`igt_prog:${id}`);
+      if (Array.isArray(prog?.trials) && prog.trials.length > 0) {
+        igtTrials = prog.trials;
+        igtPools = prog.pools ?? null;
+        igtBalance = typeof prog.balance === "number" ? prog.balance : null;
+      } else {
+        // Sessões gravadas antes do snapshot: reconstrói a partir das tentativas parciais
+        igtTrials = ((await kv.getByPrefix(`igt_trial:${id}:`)) as any[]).sort(
+          (a, b) => Number(a?.trial_number || 0) - Number(b?.trial_number || 0)
+        );
+      }
     }
 
     return c.json({
@@ -471,6 +483,8 @@ app.get("/make-server-ba772e44/study/state/:id", async (c) => {
         gse: gseRec?.responses || null,
         igtSummary: igtSumRec || null,
         igtTrials: igtTrials.length > 0 ? igtTrials : null,
+        igtPools,
+        igtBalance,
       },
     });
   } catch (e) {
@@ -720,11 +734,12 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
         response_time_ms: trial.response_time_ms || 0,
         mouse_hovers: trial.mouse_hovers ?? [],
         hover_switches: trial.hover_switches ?? 0,
-        selection_switches: trial.selection_switches ?? 0,
         deck_tap_x: trial.deck_tap_x == null ? null : Math.round(Number(trial.deck_tap_x)),
         deck_tap_y: trial.deck_tap_y == null ? null : Math.round(Number(trial.deck_tap_y)),
         click_x: trial.click_x == null ? null : Math.round(Number(trial.click_x)),
         click_y: trial.click_y == null ? null : Math.round(Number(trial.click_y)),
+        screen_taps: Array.isArray(trial.screen_taps) ? trial.screen_taps.slice(0, 200) : [],
+        mouse_trail: Array.isArray(trial.mouse_trail) ? trial.mouse_trail.slice(0, 600) : [],
         advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
         input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
         session_status: "complete",
@@ -748,7 +763,12 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
           response_time_ms: Number(v.response_time_ms || 0),
           mouse_hovers: v.mouse_hovers ?? [],
           hover_switches: Number(v.hover_switches || 0),
-          selection_switches: Number(v.selection_switches || 0),
+          deck_tap_x: v.deck_tap_x ?? null,
+          deck_tap_y: v.deck_tap_y ?? null,
+          click_x: v.click_x ?? null,
+          click_y: v.click_y ?? null,
+          screen_taps: v.screen_taps ?? [],
+          mouse_trail: v.mouse_trail ?? [],
           input_type: v.input_type,
           igt_group: p?.igt_group ?? 0,
           created_at: now,
@@ -823,11 +843,12 @@ app.post("/make-server-ba772e44/study/igt-progress/:id", async (c) => {
         response_time_ms: trial.response_time_ms || 0,
         mouse_hovers: trial.mouse_hovers ?? [],
         hover_switches: trial.hover_switches ?? 0,
-        selection_switches: trial.selection_switches ?? 0,
         deck_tap_x: trial.deck_tap_x == null ? null : Math.round(Number(trial.deck_tap_x)),
         deck_tap_y: trial.deck_tap_y == null ? null : Math.round(Number(trial.deck_tap_y)),
         click_x: trial.click_x == null ? null : Math.round(Number(trial.click_x)),
         click_y: trial.click_y == null ? null : Math.round(Number(trial.click_y)),
+        screen_taps: Array.isArray(trial.screen_taps) ? trial.screen_taps.slice(0, 200) : [],
+        mouse_trail: Array.isArray(trial.mouse_trail) ? trial.mouse_trail.slice(0, 600) : [],
         advantageous: trial.deck_chosen === "C" || trial.deck_chosen === "D",
         input_type: ["mouse", "touch", "keyboard"].includes(trial.input_type) ? trial.input_type : "unknown",
         session_status: "partial",
@@ -835,6 +856,14 @@ app.post("/make-server-ba772e44/study/igt-progress/:id", async (c) => {
       });
     }
     await kv.mset(keys, values);
+    const sorted = [...values].sort((a, b) => Number(a.trial_number) - Number(b.trial_number));
+    await kv.set(`igt_prog:${id}`, {
+      participant_id: id,
+      trials: sorted,
+      pools: data?.pools && typeof data.pools === "object" ? data.pools : null,
+      balance: Number.isFinite(Number(data?.balance)) ? Number(data.balance) : sorted[sorted.length - 1]?.running_total ?? null,
+      updated_at: now,
+    });
 
     const maxTrial = trials.reduce((m, t) => Math.max(m, Number(t.trial_number) || 0), 0);
     const savedCount = Math.max(Number(p.igt_trials_saved || 0), maxTrial);

@@ -1403,7 +1403,8 @@
   }
 
   .scale-btn-next {
-    flex: 1 1 180px;
+    flex: 0 0 auto;
+    width: 100%;
     padding: 0.85rem 1.15rem !important;
     font-size: 0.95rem !important;
   }
@@ -1422,6 +1423,24 @@
   .tcle-aside,
   .end-aside {
     position: static;
+  }
+
+  .end-main > * {
+    order: 3;
+  }
+
+  .end-main > section:first-child,
+  .end-main > .end-pending,
+  .end-main > .care-card {
+    order: 0;
+  }
+
+  .end-main > .optin-box {
+    order: 1;
+  }
+
+  .end-main > .share-box {
+    order: 2;
   }
 
   .tcle-pills {

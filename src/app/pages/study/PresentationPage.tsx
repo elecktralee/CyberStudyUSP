@@ -9,6 +9,7 @@ import {
   getNextPendingRoute,
   getParticipantId,
   getTrafficSource,
+  restoreSessionFromServerState,
   STORAGE_KEYS,
   storage,
 } from "../../utils/storage";
@@ -147,13 +148,48 @@ export default function PresentationPage() {
 
   const handleStart = async () => {
     const existingId = getParticipantId();
-    const pendingRoute = existingId ? getNextPendingRoute() : null;
+    const completed = Boolean(storage.get<boolean>(STORAGE_KEYS.SESSION_COMPLETED));
+    const pendingRoute = existingId ? (completed ? "/conclusao" : getNextPendingRoute()) : null;
     if (existingId && pendingRoute) {
       const code = storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) || "";
       setExistingSessionPrompt({ nextRoute: pendingRoute, code });
       return;
     }
     await startBrandNewSession();
+  };
+
+  // "Sou a mesma pessoa": confere no servidor onde a sessão parou e restaura respostas e IGT parcial,
+  // em vez de abrir a triagem de novo (o que gerava um código novo)
+  const continueSamePerson = async (fallbackRoute: string) => {
+    const pid = getParticipantId();
+    if (!pid) return navigate(fallbackRoute);
+    setLoading(true);
+    try {
+      const st = await studyApi.getState(pid);
+      restoreSessionFromServerState(pid, st);
+      const s = st.steps;
+      navigate(
+        s.completed
+          ? "/conclusao"
+          : !s.consent
+          ? "/tcle"
+          : !s.socio
+          ? "/sociodemografico"
+          : !s.css33
+          ? "/css33"
+          : !s.gad7
+          ? "/gad7"
+          : !s.gse
+          ? "/gse"
+          : !s.igt
+          ? "/igt"
+          : "/conclusao"
+      );
+    } catch {
+      navigate(fallbackRoute);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -305,11 +341,12 @@ export default function PresentationPage() {
                   <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
                     <button
                       type="button"
-                      onClick={() => navigate(existingSessionPrompt.nextRoute)}
+                      onClick={() => continueSamePerson(existingSessionPrompt.nextRoute)}
+                      disabled={loading}
                       className="btn-primary is-ready"
                       style={{ fontSize: "0.84rem", padding: "0.65rem 1.05rem" }}
                     >
-                      Sou a mesma pessoa · Continuar
+                      {existingSessionPrompt.code ? `Sou ${existingSessionPrompt.code} · Continuar` : "Sou a mesma pessoa · Continuar"}
                     </button>
                     <button
                       type="button"
