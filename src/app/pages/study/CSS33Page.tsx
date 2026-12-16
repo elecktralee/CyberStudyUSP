@@ -13,16 +13,10 @@ import {
   STORAGE_KEYS,
   storage,
 } from "../../utils/storage";
+import { saveErrorMessage } from "../../utils/saveError";
+import { scalePages } from "../../data/scalePages";
 
-const CSS33_PAGES: [number, number][] = [
-  [0, 5],
-  [5, 10],
-  [10, 15],
-  [15, 20],
-  [20, 25],
-  [25, 29],
-  [29, 33],
-];
+const CSS33_PAGES = scalePages("css33");
 
 export default function CSS33Page() {
   const navigate = useNavigate();
@@ -55,7 +49,9 @@ export default function CSS33Page() {
         markStepComplete("css33");
         navigate("/gad7");
       } else {
-        setApiError("Erro ao salvar suas respostas da CSS-33. Tente novamente.");
+        const { message, goToConsent } = saveErrorMessage(err);
+        setApiError(message);
+        if (goToConsent) window.setTimeout(() => navigate("/tcle"), 2200);
       }
     } finally {
       setLoading(false);

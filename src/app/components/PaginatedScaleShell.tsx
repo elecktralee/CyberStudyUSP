@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { PhoneScrollIcon, StudyLayout } from "./StudyLayout";
 import { useAutoScroll } from "../hooks/useAutoScroll";
 import { useEditGuards } from "../hooks/useBatchReveal";
-import { isStepComplete } from "../utils/storage";
+import { getOwnedDraft, getParticipantId, isStepComplete } from "../utils/storage";
+import { SCALE_INDEX } from "../data/scalePages";
 
 export interface ScaleOption {
   value: number;
@@ -53,13 +54,19 @@ export function PaginatedScaleShell({
   loading,
   apiError,
 }: PaginatedScaleShellProps) {
-  const [pageIdx, setPageIdx] = useState(0);
+  const location = useLocation();
+  // Vindo do índice de outra escala, abre direto na página escolhida
+  const [pageIdx, setPageIdx] = useState(() => {
+    const p = Number((location.state as { page?: number } | null)?.page);
+    return Number.isInteger(p) && p >= 0 && p < pages.length ? p : 0;
+  });
   const [showErrors, setShowErrors] = useState(false);
   const [reverseNextItem, setReverseNextItem] = useState<number | null>(null);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
   const itemRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const navigate = useNavigate();
   const [indexOpen, setIndexOpen] = useState(false);
+  const [indexScale, setIndexScale] = useState<string>(stepKey);
   const indexRef = useRef<HTMLDivElement | null>(null);
 
   const { autoScroll, toggleAutoScroll, pausedByManualScroll, scrollToTarget, activityHint, notifyPausedForEdit } =
@@ -89,6 +96,10 @@ export function PaginatedScaleShell({
   useEffect(() => {
     setIndexOpen(false);
   }, [pageIdx]);
+
+  useEffect(() => {
+    if (indexOpen) setIndexScale(stepKey);
+  }, [indexOpen, stepKey]);
 
   useEffect(() => {
     setReverseNextItem(null);
@@ -460,107 +471,6 @@ export function PaginatedScaleShell({
               </button>
             </div>
 
-            <div ref={indexRef} className="scale-mobile-index" aria-label="Índice de respostas no celular">
-              <button
-                type="button"
-                onClick={() => setIndexOpen((v) => !v)}
-                aria-expanded={indexOpen}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  width: "100%",
-                  background: "transparent",
-                  border: 0,
-                  padding: 0,
-                  cursor: "pointer",
-                  color: "inherit",
-                }}
-              >
-                <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>
-                  Índice de respostas ({toolName})
-                </span>
-                <span style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.76rem", fontWeight: 700, color: "var(--text-subtle)" }}>
-                  {answeredCount}/{totalItems} {indexOpen ? "▲" : "▼"}
-                </span>
-              </button>
-              <div style={{ width: "100%", height: "6px", borderRadius: "999px", background: "var(--border)" }}>
-                <div
-                  style={{
-                    width: `${(answeredCount / totalItems) * 100}%`,
-                    height: "100%",
-                    borderRadius: "999px",
-                    background: allAnswered ? "var(--ready)" : "var(--primary)",
-                    transition: "width 0.25s ease",
-                  }}
-                />
-              </div>
-              {indexOpen && (
-                <>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                    {pages.map(([s, e], idx) => {
-                      let pageDone = true;
-                      for (let k = s + 1; k <= e; k += 1) {
-                        if (!(`item_${k}` in responses)) {
-                          pageDone = false;
-                          break;
-                        }
-                      }
-                      const active = idx === pageIdx;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setPageIdx(idx)}
-                          style={{
-                            padding: "0.3rem 0.55rem",
-                            borderRadius: "999px",
-                            fontSize: "0.72rem",
-                            fontWeight: 700,
-                            border: active ? "1.5px solid var(--primary)" : "1px solid var(--border)",
-                            background: active ? "var(--primary)" : pageDone ? "var(--ready-soft)" : "var(--surface-muted)",
-                            color: active ? "#ffffff" : pageDone ? "var(--ready)" : "var(--text-muted)",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {s + 1}–{e} {pageDone ? "✓" : ""}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.35rem", paddingTop: "0.2rem" }}>
-                    {SCALE_SIDEBAR_ITEMS.map((entry) => {
-                      const current = entry.key === stepKey;
-                      const done = isStepComplete(entry.key);
-                      return (
-                        <button
-                          key={entry.key}
-                          type="button"
-                          onClick={() => {
-                            if (!current) navigate(`/${entry.key}`);
-                          }}
-                          aria-current={current ? "step" : undefined}
-                          style={{
-                            padding: "0.35rem 0.45rem",
-                            borderRadius: "9px",
-                            fontSize: "0.7rem",
-                            fontWeight: 700,
-                            textAlign: "center",
-                            cursor: current ? "default" : "pointer",
-                            border: current ? "1.5px solid var(--primary)" : "1px solid var(--border)",
-                            background: current ? "var(--primary-soft)" : "var(--surface-muted)",
-                            color: current ? "var(--primary-strong)" : "var(--text-muted)",
-                          }}
-                        >
-                          {entry.title} {done ? "✓" : current ? "•" : "falta"}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-
             <div className="scale-desktop-counter" style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
               <span>
                 {answeredCount}/{totalItems} itens respondidos nesta escala
@@ -571,6 +481,79 @@ export function PaginatedScaleShell({
       </div>
 
       {activityHint && <div className="cs-activity-pill">{activityHint}</div>}
+
+      {/* Índice de respostas no celular: fixo no rodapé, fora da caixa dos botões, fechado por padrão */}
+      <div ref={indexRef} className={`scale-index-dock ${indexOpen ? "is-open" : ""}`} aria-label="Índice de respostas">
+        {indexOpen && (
+          <div className="scale-index-panel">
+            <div className="scale-index-tabs" role="tablist">
+              {SCALE_INDEX.map((sc) => {
+                const done = isStepComplete(sc.key);
+                const active = sc.key === indexScale;
+                return (
+                  <button
+                    key={sc.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setIndexScale(sc.key)}
+                    className={`scale-index-tab ${active ? "is-active" : ""}`}
+                  >
+                    {sc.title} {done ? "✓" : sc.key === stepKey ? "•" : ""}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="scale-index-pages">
+              {(() => {
+                const sc = SCALE_INDEX.find((x) => x.key === indexScale) || SCALE_INDEX[0];
+                const isHere = sc.key === stepKey;
+                const resp = isHere ? responses : getOwnedDraft<Record<string, number>>(sc.draftKey, getParticipantId()) || {};
+                return sc.pages.map(([s0, e0], idx) => {
+                  let answered = 0;
+                  for (let k = s0 + 1; k <= e0; k += 1) if (`item_${k}` in resp) answered += 1;
+                  const total = e0 - s0;
+                  const pageDone = answered === total;
+                  const active = isHere && idx === pageIdx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setIndexOpen(false);
+                        if (isHere) setPageIdx(idx);
+                        else navigate(`/${sc.key}`, { state: { page: idx } });
+                      }}
+                      className={`scale-index-page ${active ? "is-active" : pageDone ? "is-done" : ""}`}
+                    >
+                      <span>
+                        {sc.pages.length > 1 ? `Página ${idx + 1}` : "Bloco único"} · itens {s0 + 1}–{e0}
+                      </span>
+                      <span>{pageDone ? "✓" : `${answered}/${total}`}</span>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          className="scale-index-toggle"
+          onClick={() => setIndexOpen((v) => !v)}
+          aria-expanded={indexOpen}
+        >
+          <span className="scale-index-label">
+            Índice de respostas · {toolName}
+            <span>
+              {answeredCount}/{totalItems} {indexOpen ? "▼" : "▲"}
+            </span>
+          </span>
+          <span className="scale-index-bar">
+            <span style={{ width: `${(answeredCount / totalItems) * 100}%` }} className={allAnswered ? "is-full" : ""} />
+          </span>
+        </button>
+      </div>
     </StudyLayout>
   );
 }

@@ -13,6 +13,7 @@ import {
   setOwnedDraft,
   STORAGE_KEYS,
 } from "../../utils/storage";
+import { saveErrorMessage } from "../../utils/saveError";
 
 interface FormData {
   age: string;
@@ -345,6 +346,14 @@ export default function SociodemographicPage() {
       return;
     }
 
+    // Sem obrigatória pendente abaixo: mostra a próxima opcional ainda vazia (ex.: estado), para ela não ficar escondida
+    for (let i = idx + 1; i < partQuestions.length; i += 1) {
+      if (!updatedForm[partQuestions[i].key]) {
+        scrollToTarget(itemRefs.current[partQuestions[i].key] ?? null);
+        break;
+      }
+    }
+
     let nearestAbove: QuestionDef | null = null;
     for (let i = idx - 1; i >= 0; i -= 1) {
       if (!updatedForm[partQuestions[i].key] && partQuestions[i].required) {
@@ -413,7 +422,9 @@ export default function SociodemographicPage() {
         markStepComplete("socio");
         navigate("/css33");
       } else {
-        setApiError("Não foi possível salvar seus dados agora. Tente novamente em instantes.");
+        const { message, goToConsent } = saveErrorMessage(err);
+        setApiError(message);
+        if (goToConsent) window.setTimeout(() => navigate("/tcle"), 2200);
       }
     } finally {
       setLoading(false);

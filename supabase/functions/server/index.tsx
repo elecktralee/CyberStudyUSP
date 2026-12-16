@@ -1348,6 +1348,37 @@ app.get("/make-server-ba772e44/admin/igt-summary", async (c) => {
   }
 });
 
+// Busca por código pessoal (só com login do painel): devolve a sessão sem nunca expor o código
+app.post("/make-server-ba772e44/admin/find-code", async (c) => {
+  try {
+    const data = await c.req.json().catch(() => ({} as Record<string, unknown>));
+    const code = normalizeCode(data?.code);
+    if (!FULL_CODE_RE.test(code)) {
+      return c.json({ success: false, error: "Formato inválido. Use o código completo, ex.: MAR0703-48." }, 400);
+    }
+    const hash = await sha256Hex(code);
+    const participants = (await kv.getByPrefix("participant:")) as any[];
+    const matches = participants
+      .filter((p) => p.personal_code_hash === hash)
+      .map((p) => ({
+        participant_id: p.participant_id,
+        device_type: p.device_type ?? null,
+        os: p.os ?? null,
+        browser: p.browser ?? null,
+        src: p.src ?? null,
+        created_at: p.created_at ?? null,
+        consent_at: p.consent_at ?? null,
+        last_stage: p.last_stage ?? null,
+        last_activity_at: p.last_activity_at ?? null,
+        status: p.status ?? null,
+      }));
+    return c.json({ success: true, matches });
+  } catch (e) {
+    console.log("Error /admin/find-code:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
 app.get("/make-server-ba772e44/admin/igt-trials", async (c) => {
   try {
     const participantId = c.req.query("participant");

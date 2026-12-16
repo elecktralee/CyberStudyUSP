@@ -4,6 +4,7 @@ import { STATUS_CEP, PESQUISADORA } from "../config/study";
 import { studyApi } from "../utils/api";
 import {
   clearStudyData,
+  getNextPendingRoute,
   getOwnedDraft,
   getParticipantId,
   getTrafficSource,
@@ -92,6 +93,63 @@ export function StudyLayout({
   } | null>(null);
   const [modalBusy, setModalBusy] = useState(false);
   const lastTouchRef = useRef(0);
+
+  // Guarda de etapa: link direto, F5 ou voltar do navegador nunca abrem uma etapa fora de ordem.
+  // Sem sessão → apresentação; concluída → conclusão; etapa anterior pendente → etapa pendente.
+  const [guardOk, setGuardOk] = useState(!currentStep && !isCompletionView);
+  useEffect(() => {
+    if (!currentStep && !isCompletionView) {
+      setGuardOk(true);
+      return;
+    }
+    let cancelled = false;
+    const decide = () => {
+      const pid = getParticipantId();
+      if (!pid) return "/";
+      if (isCompletionView) {
+        const doneSteps = storage.get<string[]>(STORAGE_KEYS.COMPLETED_STEPS) || [];
+        return doneSteps.includes("igt") || storage.get<boolean>(STORAGE_KEYS.SESSION_COMPLETED)
+          ? null
+          : getNextPendingRoute() || "/";
+      }
+      if (storage.get<boolean>(STORAGE_KEYS.SESSION_COMPLETED)) return "/conclusao";
+      const done = storage.get<string[]>(STORAGE_KEYS.COMPLETED_STEPS) || [];
+      const idx = STUDY_STEPS.findIndex((s) => s.key === currentStep);
+      const missing = STUDY_STEPS.slice(0, Math.max(0, idx)).some((s) => !done.includes(s.key));
+      return missing ? getNextPendingRoute() || "/" : null;
+    };
+    const first = decide();
+    if (first === null) {
+      setGuardOk(true);
+      return;
+    }
+    const pid = getParticipantId();
+    if (!pid || first === "/conclusao") {
+      navigate(first, { replace: true });
+      return;
+    }
+    // Antes de mandar para uma etapa anterior, confere no servidor (outro aparelho, aparelho limpo), por até 4 s
+    setGuardOk(false);
+    Promise.race([
+      studyApi.getState(pid),
+      new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("timeout")), 4000)),
+    ])
+      .then((st) => {
+        if (cancelled) return;
+        restoreSessionFromServerState(pid, st);
+        if (st.steps.completed) storage.set(STORAGE_KEYS.SESSION_COMPLETED, true);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (cancelled) return;
+        const target = decide();
+        if (target === null) setGuardOk(true);
+        else navigate(target, { replace: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentStep, isCompletionView]);
 
   // Ao trocar de etapa ou parte, abre sempre no topo
   useEffect(() => {
@@ -270,7 +328,13 @@ export function StudyLayout({
       </header>
 
       <main className="study-main">
-        <div className={`study-container ${narrow ? "is-narrow" : ""}`}>{children}</div>
+        <div className={`study-container ${narrow ? "is-narrow" : ""}`}>
+          {guardOk ? (
+            children
+          ) : (
+            <p style={{ textAlign: "center", color: "var(--text-subtle)", padding: "3rem 0" }}>Carregando sua etapa…</p>
+          )}
+        </div>
       </main>
 
       {sessionModal && (

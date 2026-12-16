@@ -64,8 +64,8 @@ interface MousePoint {
 
 // Cada toque na tela do jogo: posição, instante desde o início da rodada e onde caiu
 interface ScreenTap {
-  x: number;
-  y: number;
+  x: number | null;
+  y: number | null;
   t_ms: number;
   alvo: string;
   fase: "escolha" | "resultado";
@@ -328,7 +328,7 @@ export default function IGTPage() {
   };
 
   // Toque no baralho = escolha (como na versão de 15/12): a carta vira na hora
-  const chooseDeck = (deckId: DeckId, event?: React.MouseEvent<HTMLButtonElement>) => {
+  const chooseDeck = (deckId: DeckId, event?: React.MouseEvent<HTMLButtonElement>, via?: "keyboard") => {
     if (phase !== "choosing" || trials.length >= IGT_TOTAL_TRIALS) return;
     const posIdx = deckMapping.indexOf(deckId);
 
@@ -343,6 +343,7 @@ export default function IGTPage() {
 
     const pe = event?.nativeEvent as Partial<PointerEvent> | undefined;
     const inputType =
+      via ||
       pe?.pointerType ||
       (event?.detail === 0
         ? "keyboard"
@@ -408,6 +409,38 @@ export default function IGTPage() {
   };
 
   // Um toque em "Coletar e continuar" fecha a rodada e já abre a próxima
+  // Teclado no PC, junto com o clique: 1 a 4 escolhem o baralho pela posição na tela; Enter ou espaço coletam.
+  // Cada tecla entra na trilha de toques da jogada (alvo "tecla_..."), sem posição na tela.
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const n = /^(Digit|Numpad)([1-4])$/.exec(e.code)?.[2];
+    const isCollectKey = e.key === "Enter" || e.key === " ";
+    if (!n && !isCollectKey) return;
+    if (phase !== "choosing" && phase !== "feedback") return;
+    e.preventDefault();
+    screenTapsRef.current.push({
+      x: null,
+      y: null,
+      t_ms: Date.now() - trialStartTime.current,
+      alvo: n ? `tecla_${n}` : e.key === "Enter" ? "tecla_enter" : "tecla_espaco",
+      fase: phase === "feedback" ? "resultado" : "escolha",
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+      bx: null,
+      by: null,
+    });
+    if (n && phase === "choosing") chooseDeck(deckMapping[Number(n) - 1], undefined, "keyboard");
+    else if (isCollectKey && phase === "feedback") collect();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const collect = (event?: React.MouseEvent<HTMLButtonElement>) => {
     if (phase !== "feedback") return;
     const pid = getParticipantId();
@@ -924,6 +957,9 @@ export default function IGTPage() {
           ) : (
             <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-muted)", fontWeight: 600 }}>
               Toque em um dos 4 baralhos acima para virar uma carta.
+              {typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches && (
+                <> No computador, também valem as teclas 1 a 4 e, depois, Enter.</>
+              )}
             </p>
           )}
         </div>

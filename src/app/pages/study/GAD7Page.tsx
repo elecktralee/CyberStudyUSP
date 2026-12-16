@@ -13,8 +13,10 @@ import {
   STORAGE_KEYS,
   storage,
 } from "../../utils/storage";
+import { saveErrorMessage } from "../../utils/saveError";
+import { scalePages } from "../../data/scalePages";
 
-const GAD7_PAGES: [number, number][] = [[0, 7]];
+const GAD7_PAGES = scalePages("gad7");
 
 export default function GAD7Page() {
   const navigate = useNavigate();
@@ -50,7 +52,9 @@ export default function GAD7Page() {
         markStepComplete("gad7");
         navigate("/gse");
       } else {
-        setApiError("Erro ao salvar suas respostas da GAD-7. Tente novamente.");
+        const { message, goToConsent } = saveErrorMessage(err);
+        setApiError(message);
+        if (goToConsent) window.setTimeout(() => navigate("/tcle"), 2200);
       }
     } finally {
       setLoading(false);

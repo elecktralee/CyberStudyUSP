@@ -59,6 +59,9 @@ export default function CompletionPage() {
   // Pré-gera o card 900x1030, marca sessao concluida e remove rascunhos locais se sincronizado
   useEffect(() => {
     const pid = getParticipantId();
+    // Só conclui quem terminou o IGT: link direto para /conclusao no meio da sessão não pode marcar tudo como feito
+    const stepsNow = storage.get<string[]>(STORAGE_KEYS.COMPLETED_STEPS) || [];
+    if (!pid || (!stepsNow.includes("igt") && !storage.get<boolean>(STORAGE_KEYS.SESSION_COMPLETED))) return;
     storage.set(STORAGE_KEYS.SESSION_COMPLETED, true);
     storage.set(STORAGE_KEYS.COMPLETED_STEPS, ["tcle", "socio", "css33", "gad7", "gse", "igt"]);
     if (getPendingSync(pid).length === 0) {

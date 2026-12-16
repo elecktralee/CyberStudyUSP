@@ -13,11 +13,10 @@ import {
   STORAGE_KEYS,
   storage,
 } from "../../utils/storage";
+import { saveErrorMessage } from "../../utils/saveError";
+import { scalePages } from "../../data/scalePages";
 
-const GSE_PAGES: [number, number][] = [
-  [0, 5],
-  [5, 10],
-];
+const GSE_PAGES = scalePages("gse");
 
 export default function GSEPage() {
   const navigate = useNavigate();
@@ -50,7 +49,9 @@ export default function GSEPage() {
         markStepComplete("gse");
         navigate("/igt");
       } else {
-        setApiError("Erro ao salvar suas respostas da GSE. Tente novamente.");
+        const { message, goToConsent } = saveErrorMessage(err);
+        setApiError(message);
+        if (goToConsent) window.setTimeout(() => navigate("/tcle"), 2200);
       }
     } finally {
       setLoading(false);
