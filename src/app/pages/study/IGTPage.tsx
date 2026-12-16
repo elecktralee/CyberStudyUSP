@@ -434,10 +434,7 @@ export default function IGTPage() {
             </div>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <button type="button" onClick={() => navigate("/gse")} className="btn-secondary-pill">
-              ← Voltar para GSE
-            </button>
+          <div className="study-actions">
             <button
               type="button"
               onClick={() => {
@@ -447,6 +444,9 @@ export default function IGTPage() {
               className="btn-primary is-ready"
             >
               Iniciar jogo das cartas →
+            </button>
+            <button type="button" onClick={() => navigate("/gse")} className="btn-secondary-pill">
+              ← Voltar para GSE
             </button>
           </div>
         </div>
@@ -847,9 +847,6 @@ export default function IGTPage() {
                 </span>
               </div>
 
-              <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-muted)", fontWeight: 600 }}>
-                {trials.length >= IGT_TOTAL_TRIALS ? "Registrando suas escolhas…" : "Próxima rodada em instantes…"}
-              </p>
             </>
           ) : phase === "choosing" && markedDeck ? (
             <button

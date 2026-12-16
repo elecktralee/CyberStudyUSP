@@ -647,15 +647,7 @@ export default function SociodemographicPage() {
         )}
 
         <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              onClick={() => (part > 0 ? setPart((p) => (p - 1) as 0 | 1 | 2) : navigate("/tcle"))}
-              className="btn-secondary-pill"
-            >
-              {part > 0 ? "← Parte anterior" : "← Voltar ao TCLE"}
-            </button>
-
+          <div className="study-actions">
             {part < 2 ? (
               <button
                 type="button"
@@ -674,6 +666,13 @@ export default function SociodemographicPage() {
                 {loading ? "Salvando perfil..." : "Avançar para CSS-33 →"}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => (part > 0 ? setPart((p) => (p - 1) as 0 | 1 | 2) : navigate("/tcle"))}
+              className="btn-secondary-pill"
+            >
+              {part > 0 ? "← Parte anterior" : "← Voltar ao TCLE"}
+            </button>
           </div>
 
           <div style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
