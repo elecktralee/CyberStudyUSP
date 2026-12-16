@@ -1460,7 +1460,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
-    max-height: 55vh;
+    max-height: 34vh;
     overflow-y: auto;
     padding-bottom: 0.6rem;
     margin-bottom: 0.4rem;
@@ -1491,17 +1491,18 @@
   }
 
   .scale-index-pages {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.3rem;
   }
 
   .scale-index-page {
     display: flex;
     justify-content: space-between;
-    padding: 0.55rem 0.75rem;
+    gap: 0.4rem;
+    padding: 0.45rem 0.65rem;
     border-radius: 10px;
-    font-size: 0.8rem;
+    font-size: 0.76rem;
     font-weight: 600;
     border: 1px solid var(--border);
     background: var(--surface-muted);
