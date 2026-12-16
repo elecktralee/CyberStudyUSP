@@ -29,7 +29,7 @@ export const CSS33_ITEMS = [
   "Pesquisar na Internet os sintomas ou os possíveis problemas de saúde que percebi me faz consultar outras especialidades médicas.",
   "Discutir com meu médico as informações que pesquisei na Internet sobre problemas de saúde que percebi me tranquiliza.",
   "Eu confio mais no diagnóstico do meu médico/profissional de saúde do que em meu autodiagnóstico na Internet.",
-  "Eu acho difícil parar de me preocupar com os sintomas ou os possíveis problemas de saúde sobre os quais eu pesquisei na Internet.",
+  "Eu acho difícil parar de me preocupar com os sintomas ou os possíveis problemas de saúde que percebi e sobre os quais eu pesquisei na Internet.",
   "Ao pesquisar sintomas ou problemas de saúde na Internet eu visito tanto os sites confiáveis quanto fóruns de usuários.",
   "Eu tenho problemas para dormir depois de pesquisar na Internet sobre os sintomas ou os possíveis problemas de saúde que percebi, pois os resultados ficam se repetindo na minha mente.",
   "Eu me pego pensando: \"Eu não teria ido ao médico se eu não tivesse lido sobre esse sintoma/problema de saúde na Internet\".",
@@ -45,11 +45,11 @@ export const CSS33_SCALE = [
 ];
 
 export const CSS33_SUBSCALES = {
-  compulsion: [1, 2, 5, 13, 18, 29, 31],
-  distress: [7, 10, 22, 32],
-  excess: [3, 6, 8, 12, 14, 17, 24, 25],
-  reassurance: [4, 15, 16, 26],
-  distrust: [9, 19, 28, 30, 33],
+  compulsion: [3, 6, 8, 12, 14, 17, 24, 25],
+  distress: [5, 7, 10, 20, 22, 23, 29, 31],
+  excess: [1, 2, 11, 13, 18, 19, 21, 30],
+  reassurance: [4, 15, 16, 26, 27, 32],
+  distrust: [9, 28, 33], // itens invertidos na pontuação (4 - resposta)
 };
 
 // ─── GSE — Escala de Autoeficácia Geral (Schwarzer & Jerusalem, 1995; Sbicigo et al., 2012; Gomes-Valério, 2016) ──
