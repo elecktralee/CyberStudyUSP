@@ -214,6 +214,19 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
     const browser = ua.match(/(Chrome|Firefox|Safari|Edge|OPR|Opera)[/\s](\d+)/)?.[1] || "Unknown";
     const os = ua.match(/(Windows NT|Mac OS X|Linux|Android|iOS|iPhone OS)/)?.[1]?.replace("NT", "").replace("OS X", "macOS").replace("iPhone OS", "iOS") || "Unknown";
 
+    // Cidade e estado aproximados a partir do IP; o IP em si não é gravado.
+    let geo = { state: null as string | null, city: null as string | null };
+    const isPrivateIp = !ip || ip === "unknown" || /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+    if (!isPrivateIp) {
+      try {
+        const r = await fetch(`https://ipapi.co/${ip}/json/`, { signal: AbortSignal.timeout(3000) });
+        if (r.ok) {
+          const g = await r.json();
+          geo = { state: g.region || null, city: g.city || null };
+        }
+      } catch (e) { console.log("Geo lookup failed:", e); }
+    }
+
     const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
     const src = sanitizeSrc(body?.src);
     const igtGroup = Math.floor(Math.random() * 4);
@@ -228,6 +241,8 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
       device_type: deviceType,
       browser,
       os,
+      state: geo.state,
+      city: geo.city,
       igt_group: igtGroup,
       status: "in_progress",
       created_at: now,
@@ -244,6 +259,8 @@ app.post("/make-server-ba772e44/study/init", async (c) => {
         device_type: deviceType,
         browser,
         os,
+        state: geo.state,
+        city: geo.city,
         user_agent: ua,
         created_at: now,
         updated_at: now,
