@@ -626,7 +626,7 @@ export function PaginatedScaleShell({
                       className={`scale-index-page ${active ? "is-active" : pageDone ? "is-done" : ""}`}
                     >
                       <span>
-                        {sc.pages.length > 1 ? `Página ${idx + 1}` : "Bloco único"} · itens {s0 + 1}–{e0}
+                        {sc.pages.length > 1 ? "" : "Bloco único · "}Itens {s0 + 1}–{e0}
                       </span>
                       <span>{pageDone ? "✓" : `${answered}/${total}`}</span>
                     </button>
