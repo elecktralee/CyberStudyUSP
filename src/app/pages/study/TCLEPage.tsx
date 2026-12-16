@@ -493,22 +493,26 @@ export default function TCLEPage() {
             <div id="sec-3">
               <Secao titulo="3. Procedimentos">
                 <p>
-                  Podem participar pessoas com 18 anos ou mais.
+                  Podem participar pessoas com 18 anos ou mais. A participação ocorre exclusivamente online, na
+                  plataforma do estudo, em seu próprio dispositivo.
                 </p>
-                <p>Caso concorde em participar, você realizará as etapas abaixo em uma única sessão online.</p>
+                <p>
+                  Caso concorde em participar, você realizará as etapas abaixo em uma única sessão online, na plataforma
+                  Cybercondria &amp; Tomada de Decisão.
+                </p>
                 <Lista
                   itens={[
-                    "Questionário sociodemográfico, com informações como idade, gênero, cor ou raça, religião, escolaridade, ocupação, estado civil, renda familiar aproximada, estado onde mora (opcional), horas de uso da internet, frequência de busca de informações de saúde e tipo de acesso a serviços de saúde. Inclui também perguntas sobre saúde, como se você tem alguma condição crônica diagnosticada, se já recebeu diagnóstico de transtorno de ansiedade e se faz uso regular de medicamentos.",
+                    "Criação de um código pessoal, formado pelas três primeiras letras do seu primeiro nome e pelo dia e mês do seu nascimento, escolhidos em uma lista (exemplo: para Maria, nascida em 7 de março, MAR0703). O código não identifica você, mas permite localizar suas respostas caso você peça a exclusão dos dados e, se você autorizar, relacioná-las a uma eventual participação futura.",
+                    "Questionário sociodemográfico, com informações como idade, gênero, cor ou raça, religião, escolaridade, ocupação, estado civil, renda familiar aproximada, estado onde mora, acesso à saúde (SUS ou plano privado), condições de saúde e diagnósticos autorrelatados, uso de medicamentos e hábitos de uso da internet para buscar informações de saúde.",
                     "Cyberchondria Severity Scale (CSS-33), escala de 33 itens sobre a busca de informações de saúde na internet e as reações a essa busca.",
-                    "Generalized Anxiety Disorder-7 (GAD-7), escala de 7 itens sobre sintomas de ansiedade percebidos nas últimas duas semanas.",
+                    "Escala de Transtorno de Ansiedade Generalizada (GAD-7), escala de 7 itens sobre sintomas de ansiedade sentidos nas últimas duas semanas.",
                     "General Self-Efficacy Scale (GSE), escala de 10 itens sobre a confiança na própria capacidade de lidar com desafios.",
-                    "Iowa Gambling Task (IGT), tarefa em que você faz 100 escolhas entre quatro baralhos de cartas, com dinheiro fictício, tentando ganhar o máximo possível. Não envolve dinheiro real. A plataforma também registra tempos de resposta e movimentação do cursor ou toques na tela durante as escolhas.",
+                    "Iowa Gambling Task (IGT), tarefa no computador em que você faz 100 escolhas entre quatro baralhos de cartas, com dinheiro fictício, tentando ganhar o máximo possível. Não envolve dinheiro real. Durante esta tarefa, a plataforma registra o tempo que você leva para escolher em cada rodada e o movimento do cursor do mouse sobre os baralhos antes da escolha, para fins de análise da tomada de decisão.",
                   ]}
                 />
                 <p>
                   O tempo estimado de participação é de aproximadamente <strong>{TEMPO_ESTIMADO}</strong>. Não há
-                  respostas certas ou erradas. Responda com honestidade, de acordo com sua realidade. A pesquisa é
-                  realizada com um software desenvolvido especificamente para ela, de forma 100% online.
+                  respostas certas ou erradas. Responda com honestidade, de acordo com sua realidade.
                 </p>
               </Secao>
             </div>
@@ -523,19 +527,22 @@ export default function TCLEPage() {
                   qualquer pergunta.
                 </p>
                 <p>
-                  Caso suas respostas na escala de ansiedade (GAD-7) indiquem sintomas que merecem atenção ou se, após
-                  participar, você sentir necessidade de conversar sobre o que sentiu, a tela final exibirá
-                  orientações de acolhimento com serviços gratuitos, como a Unidade Básica de Saúde (UBS) de
-                  referência e o Centro de Psicologia Aplicada (CPA) da FFCLRP-USP (Ribeirão Preto), cujo atendimento
-                  depende da disponibilidade de vagas e demanda de cada local, não cabendo à equipe de pesquisa
-                  garanti-lo. Você também pode entrar em contato com a pesquisadora pelo e-mail {PESQUISADORA.email}{" "}
-                  (prazo de resposta de {PESQUISADORA.prazoResposta}), que orientará sobre encaminhamentos
-                  disponíveis, sem realização de diagnóstico ou atendimento clínico. Em situação de urgência,
-                  procure o serviço de saúde mais próximo.
+                  Caso sinta desconforto após participar, você pode entrar em contato com a equipe de pesquisa pelo e-mail{" "}
+                  {PESQUISADORA.email}, respondido em até 3 (três) dias úteis. A equipe não realiza atendimento psicológico
+                  ou psiquiátrico, mas fará o acolhimento por e-mail e o encaminhamento a um serviço de saúde.
+                </p>
+                <p>
+                  Ao final da participação, as pessoas cujas respostas no questionário de ansiedade (GAD-7) indicarem
+                  sintomas em nível moderado ou superior receberão, na tela final, uma orientação para procurar avaliação
+                  profissional, com a indicação de serviços gratuitos, como a Unidade Básica de Saúde (UBS) de referência da
+                  sua residência e o Centro de Psicologia Aplicada da FFCLRP-USP. Essa orientação não constitui
+                  diagnóstico. O atendimento nesses serviços depende da disponibilidade de vagas e da demanda de cada
+                  serviço, não cabendo à equipe de pesquisa garanti-lo. Em situação de urgência, procure o serviço de saúde
+                  mais próximo.
                 </p>
                 <p>
                   Por se tratar de pesquisa online, existe também um risco, embora pequeno, de violação dos dados
-                  devido às limitações das tecnologias utilizadas. Para reduzir esse risco, os dados são armazenados
+                  devido às limitações das tecnologias utilizadas (ver seção 7). Para reduzir esse risco, os dados são armazenados
                   em ambiente protegido por senha, com acesso restrito à equipe de pesquisa.
                 </p>
                 <p>Não há coleta de amostras biológicas, nem qualquer procedimento invasivo.</p>
@@ -563,13 +570,13 @@ export default function TCLEPage() {
                 </p>
                 <p>
                   Para solicitar a exclusão de seus dados após o preenchimento, basta enviar um e-mail para{" "}
-                  {PESQUISADORA.email} informando seu código pessoal único
-                  {codigoConfirmado ? (
+                  {PESQUISADORA.email} informando seu desejo e o seu código pessoal
+                  {codigoConfirmado && (
                     <> (nesta sessão: <strong>{codigoConfirmado}</strong>)</>
-                  ) : (
-                    " (ex.: MAR0703-48)"
                   )}
-                  . Sem esse código, poderá não ser possível localizar seu questionário individual, pois as respostas não ficam ligadas ao seu nome; nesse caso, a pesquisadora esclarecerá a impossibilidade técnica de exclusão dos dados.
+                  . Com o código, a pesquisadora localizará e excluirá suas respostas. Sem ele, como as respostas não são
+                  ligadas a nome ou a outro dado de identificação, poderá não ser possível localizar o seu questionário
+                  individual. Nesse caso, a pesquisadora esclarecerá a impossibilidade técnica de exclusão dos dados.
                 </p>
               </Secao>
             </div>
@@ -577,15 +584,11 @@ export default function TCLEPage() {
             <div id="sec-7">
               <Secao titulo="7. Confidencialidade e sigilo">
                 <p>
-                  Todas as informações fornecidas são confidenciais. Os dados serão analisados de forma agregada e
-                  nenhuma informação que permita sua identificação pessoal será divulgada. As respostas são
-                  codificadas por um número de identificação e pelo seu código pessoal único, guardado apenas como
-                  resumo irreversível (hash SHA-256), que permite retomar a participação ou solicitar a exclusão sem
-                  armazenar seu nome. Esta pesquisa não pede seu nome, CPF ou endereço residencial nas respostas do
-                  estudo; caso deseje receber o resumo dos resultados ou convites para estudos futuros ao final, o
-                  e-mail opcional é guardado em registro separado, sem vínculo com suas respostas. Os arquivos com
-                  os dados brutos serão armazenados em ambiente protegido por senha, com acesso restrito à equipe de
-                  pesquisa, e mantidos por um período mínimo de 5 (cinco) anos, conforme a Resolução CNS n.º 510/2016.
+                  Todas as informações fornecidas são confidenciais. Os dados serão analisados de forma agregada e nenhuma
+                  informação que permita sua identificação pessoal será divulgada. As respostas são codificadas por um
+                  número de identificação. Os arquivos com os dados brutos serão armazenados em ambiente protegido por
+                  senha, com acesso restrito à equipe de pesquisa, e mantidos por um período mínimo de 5 (cinco) anos,
+                  conforme a Resolução CNS n.º 510/2016.
                 </p>
                 <p>
                   <strong>Limites da confidencialidade em ambiente virtual.</strong> As respostas são transmitidas
@@ -598,10 +601,21 @@ export default function TCLEPage() {
                   dispositivo pessoal e fechar o navegador ao terminar.
                 </p>
                 <p>
-                  A plataforma também registra automaticamente informações técnicas de acesso, como o tipo de
-                  dispositivo e o navegador utilizados, que servem apenas para verificar o funcionamento do sistema. Se
-                  quiser saber os resultados da pesquisa quando forem publicados, basta solicitar pelo formulário
-                  opcional ao final ou pelo e-mail {PESQUISADORA.email}.
+                  Ao final desta página, você poderá, se quiser, informar nome e e-mail para receber um resumo dos
+                  resultados quando forem publicados. Essas informações são opcionais, ficam guardadas separadamente das
+                  respostas, sem ligação com elas, e serão usadas apenas para o envio do resumo.
+                </p>
+                <p>
+                  <strong>Contato para pesquisas futuras (opcional).</strong> Ao final, você poderá autorizar, em campo
+                  específico e não obrigatório, que a equipe entre em contato futuramente para convidá-lo(a) a participar de
+                  novas pesquisas sobre o tema. Nesse caso, serão solicitados nome e e-mail ou telefone, armazenados
+                  separadamente das respostas. A autorização não obriga a participar: qualquer pesquisa futura terá
+                  aprovação ética e termo de consentimento próprios. Você pode retirar essa autorização a qualquer momento
+                  pelo e-mail do projeto.
+                </p>
+                <p>
+                  A plataforma também registra automaticamente informações técnicas de acesso, como o tipo de dispositivo e
+                  o navegador utilizados, que servem apenas para verificar o funcionamento do sistema.
                 </p>
                 <p>
                   As perguntas sobre cor ou raça, sobre religião e sobre saúde (condições de saúde, diagnósticos e
@@ -635,6 +649,10 @@ export default function TCLEPage() {
                   {TEXTO_CEP_DUVIDAS}
                 </p>
                 <Contatos />
+                <p>
+                  Instituição: Faculdade de Filosofia, Ciências e Letras de Ribeirão Preto (FFCLRP), USP. Endereço: Av.
+                  Bandeirantes, 3900, Monte Alegre, Ribeirão Preto, SP, CEP 14040-901.
+                </p>
                 <p style={{ fontSize: "0.78rem", color: "var(--text-subtle)" }}>
                   CONEP (Comissão Nacional de Ética em Pesquisa): SEPN 510, Norte, Bloco A, 3º Andar, Ed. Ex-INAN,
                   Brasília-DF. CEP: 70750-521. Tel.: (61) 3315-5878/5879.
@@ -645,10 +663,12 @@ export default function TCLEPage() {
             <div id="sec-10">
               <Secao titulo="10. Registro do consentimento">
                 <p>
-                  Por se tratar de pesquisa online, o consentimento será registrado digitalmente. Ao marcar a opção
-                  abaixo e clicar no botão <strong>“SIM, ACEITO PARTICIPAR”</strong>, você estará manifestando seu
-                  consentimento para participar, de forma voluntária, após a leitura das informações contidas neste Termo.
+                  Por se tratar de pesquisa online, o consentimento será registrado digitalmente. Ao clicar no botão de aceite na página da pesquisa, você
+                  estará manifestando seu consentimento para participar, de forma voluntária, após a leitura das informações
+                  contidas neste Termo. Caso não concorde, apenas feche a página em seu navegador.
                 </p>
+                <p>Este Termo pode ser baixado em PDF pelo botão disponível na página da pesquisa, para impressão ou guarda.</p>
+                <p>Este documento foi elaborado em conformidade com as Resoluções CNS n.º 466/2012 e 510/2016.</p>
                 <div style={{ paddingTop: "0.25rem" }}>
                   <BotaoBaixarPDF onPrint={() => window.print()} />
                 </div>
