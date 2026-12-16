@@ -566,17 +566,23 @@ app.post("/make-server-ba772e44/study/css33/:id", async (c) => {
     const validated = validateScaleResponses(data?.responses, 33, 0, 4);
     if (!validated.ok) return c.json({ success: false, error: validated.message }, 400);
 
-    const { responses, total } = validated;
-    const sub = (items: number[]) => items.reduce((s, i) => s + (responses[`item_${i}`] ?? 0), 0);
+    const { responses } = validated;
+    // Itens 9, 28 e 33 são invertidos (McElroy & Shevlin, 2014); "responses" guarda a resposta bruta
+    const score = (i: number) => {
+      const v = responses[`item_${i}`] ?? 0;
+      return [9, 28, 33].includes(i) ? 4 - v : v;
+    };
+    const sub = (items: number[]) => items.reduce((s, i) => s + score(i), 0);
+    const total = sub(Array.from({ length: 33 }, (_, i) => i + 1));
     const record = {
       participant_id: id,
       responses,
       total_score: total,
-      score_compulsion: sub([1, 2, 5, 13, 18, 29, 31]),
-      score_distress: sub([7, 10, 22, 32]),
-      score_excess: sub([3, 6, 8, 12, 14, 17, 24, 25]),
-      score_reassurance: sub([4, 15, 16, 26]),
-      score_distrust: sub([9, 19, 28, 30, 33]),
+      score_compulsion: sub([3, 6, 8, 12, 14, 17, 24, 25]),
+      score_distress: sub([5, 7, 10, 20, 22, 23, 29, 31]),
+      score_excess: sub([1, 2, 11, 13, 18, 19, 21, 30]),
+      score_reassurance: sub([4, 15, 16, 26, 27, 32]),
+      score_distrust: sub([9, 28, 33]),
       created_at: new Date().toISOString(),
     };
     await kv.set(`css33:${id}`, record);
