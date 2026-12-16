@@ -667,17 +667,18 @@ export default function TCLEPage() {
               </div>
             )}
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-              <button type="button" onClick={() => setEtapa("idade")} className="btn-secondary-pill">
-                ← Voltar
-              </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
               <button
                 type="button"
                 onClick={handleAccept}
                 disabled={!aceitouTermo || loading}
                 className={`btn-primary ${aceitouTermo && !loading ? "is-ready" : ""}`}
+                style={{ width: "100%" }}
               >
                 {loading ? "Registrando aceite..." : "SIM, ACEITO PARTICIPAR →"}
+              </button>
+              <button type="button" onClick={() => setEtapa("idade")} className="btn-secondary-pill" style={{ alignSelf: "center" }}>
+                ← Voltar
               </button>
             </div>
           </div>

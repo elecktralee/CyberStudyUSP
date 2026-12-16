@@ -805,7 +805,7 @@ export default function IGTPage() {
               </div>
 
               <button type="button" onClick={collect} className="btn-primary is-ready igt-collect-btn">
-                {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo" : "Continuar →"}
+                {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo" : "Coletar e continuar"}
               </button>
             </>
           ) : phase === "choosing" && markedDeck ? (

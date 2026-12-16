@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { PhoneScrollIcon, StudyLayout } from "./StudyLayout";
 import { useAutoScroll } from "../hooks/useAutoScroll";
 import { useEditGuards } from "../hooks/useBatchReveal";
@@ -57,6 +58,8 @@ export function PaginatedScaleShell({
   const [reverseNextItem, setReverseNextItem] = useState<number | null>(null);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
   const itemRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const navigate = useNavigate();
+  const [indexOpen, setIndexOpen] = useState(false);
 
   const { autoScroll, toggleAutoScroll, pausedByManualScroll, scrollToTarget, activityHint, notifyPausedForEdit } =
     useAutoScroll(true);
@@ -409,20 +412,6 @@ export function PaginatedScaleShell({
             }}
           >
             <div className="scale-nav-actions">
-              <button
-                type="button"
-                onClick={() => {
-                  if (pageIdx > 0) {
-                    setPageIdx((p) => p - 1);
-                  } else {
-                    onBack();
-                  }
-                }}
-                className="btn-secondary-pill scale-btn-back"
-              >
-                {pageIdx > 0 ? "← Página anterior" : backLabel}
-              </button>
-
               {pageIdx < pages.length - 1 ? (
                 <button
                   type="button"
@@ -441,13 +430,46 @@ export function PaginatedScaleShell({
                   {loading ? "Salvando respostas..." : submitLabel}
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (pageIdx > 0) {
+                    setPageIdx((p) => p - 1);
+                  } else {
+                    onBack();
+                  }
+                }}
+                className="btn-secondary-pill scale-btn-back"
+              >
+                {pageIdx > 0 ? "← Página anterior" : backLabel}
+              </button>
             </div>
 
             <div className="scale-mobile-index" aria-label="Índice de respostas no celular">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.76rem", fontWeight: 700 }}>
-                <span>Índice de respostas ({toolName})</span>
-                <span>{answeredCount}/{totalItems}</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIndexOpen((v) => !v)}
+                aria-expanded={indexOpen}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  width: "100%",
+                  background: "transparent",
+                  border: 0,
+                  padding: 0,
+                  cursor: "pointer",
+                  color: "inherit",
+                }}
+              >
+                <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>
+                  Índice de respostas ({toolName})
+                </span>
+                <span style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.76rem", fontWeight: 700, color: "var(--text-subtle)" }}>
+                  {answeredCount}/{totalItems} {indexOpen ? "▲" : "▼"}
+                </span>
+              </button>
               <div style={{ width: "100%", height: "6px", borderRadius: "999px", background: "var(--border)" }}>
                 <div
                   style={{
@@ -459,60 +481,70 @@ export function PaginatedScaleShell({
                   }}
                 />
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-                {pages.map(([s, e], idx) => {
-                  let pageDone = true;
-                  for (let k = s + 1; k <= e; k += 1) {
-                    if (!(`item_${k}` in responses)) {
-                      pageDone = false;
-                      break;
-                    }
-                  }
-                  const active = idx === pageIdx;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setPageIdx(idx)}
-                      style={{
-                        padding: "0.3rem 0.55rem",
-                        borderRadius: "999px",
-                        fontSize: "0.72rem",
-                        fontWeight: 700,
-                        border: active ? "1.5px solid var(--primary)" : "1px solid var(--border)",
-                        background: active ? "var(--primary)" : pageDone ? "var(--ready-soft)" : "var(--surface-muted)",
-                        color: active ? "#ffffff" : pageDone ? "var(--ready)" : "var(--text-muted)",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {s + 1}–{e} {pageDone ? "✓" : ""}
-                    </button>
-                  );
-                })}
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.35rem", paddingTop: "0.2rem" }}>
-                {SCALE_SIDEBAR_ITEMS.map((entry) => {
-                  const current = entry.key === stepKey;
-                  const done = isStepComplete(entry.key);
-                  return (
-                    <div
-                      key={entry.key}
-                      style={{
-                        padding: "0.35rem 0.45rem",
-                        borderRadius: "9px",
-                        fontSize: "0.7rem",
-                        fontWeight: 700,
-                        textAlign: "center",
-                        border: current ? "1.5px solid var(--primary)" : "1px solid var(--border)",
-                        background: current ? "var(--primary-soft)" : "var(--surface-muted)",
-                        color: current ? "var(--primary-strong)" : "var(--text-muted)",
-                      }}
-                    >
-                      {entry.title} {done ? "✓" : current ? "•" : ""}
-                    </div>
-                  );
-                })}
-              </div>
+              {indexOpen && (
+                <>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                    {pages.map(([s, e], idx) => {
+                      let pageDone = true;
+                      for (let k = s + 1; k <= e; k += 1) {
+                        if (!(`item_${k}` in responses)) {
+                          pageDone = false;
+                          break;
+                        }
+                      }
+                      const active = idx === pageIdx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setPageIdx(idx)}
+                          style={{
+                            padding: "0.3rem 0.55rem",
+                            borderRadius: "999px",
+                            fontSize: "0.72rem",
+                            fontWeight: 700,
+                            border: active ? "1.5px solid var(--primary)" : "1px solid var(--border)",
+                            background: active ? "var(--primary)" : pageDone ? "var(--ready-soft)" : "var(--surface-muted)",
+                            color: active ? "#ffffff" : pageDone ? "var(--ready)" : "var(--text-muted)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {s + 1}–{e} {pageDone ? "✓" : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.35rem", paddingTop: "0.2rem" }}>
+                    {SCALE_SIDEBAR_ITEMS.map((entry) => {
+                      const current = entry.key === stepKey;
+                      const done = isStepComplete(entry.key);
+                      return (
+                        <button
+                          key={entry.key}
+                          type="button"
+                          onClick={() => {
+                            if (!current) navigate(`/${entry.key}`);
+                          }}
+                          aria-current={current ? "step" : undefined}
+                          style={{
+                            padding: "0.35rem 0.45rem",
+                            borderRadius: "9px",
+                            fontSize: "0.7rem",
+                            fontWeight: 700,
+                            textAlign: "center",
+                            cursor: current ? "default" : "pointer",
+                            border: current ? "1.5px solid var(--primary)" : "1px solid var(--border)",
+                            background: current ? "var(--primary-soft)" : "var(--surface-muted)",
+                            color: current ? "var(--primary-strong)" : "var(--text-muted)",
+                          }}
+                        >
+                          {entry.title} {done ? "✓" : current ? "•" : "falta"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="scale-desktop-counter" style={{ display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", fontSize: "0.78rem", color: "var(--text-subtle)" }}>
