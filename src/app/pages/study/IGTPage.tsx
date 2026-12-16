@@ -45,11 +45,16 @@ interface Trial {
   selection_switches: number;
   advantageous: boolean;
   input_type: string;
+  deck_tap_x: number | null;
+  deck_tap_y: number | null;
+  click_x: number | null;
+  click_y: number | null;
 }
 
 type Phase = "instructions" | "choosing" | "feedback" | "saving" | "results";
 
 const REWARD_COUNT = 14;
+const FEEDBACK_PAUSE_MS = 1600;
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(v);
@@ -148,6 +153,8 @@ export default function IGTPage() {
   const hoverEventsRef = useRef<HoverEvent[]>([]);
   const progressTimer = useRef<number | null>(null);
   const latestTrialsRef = useRef<Trial[]>([]);
+  const feedbackTimer = useRef<number | null>(null);
+  const deckTapRef = useRef<{ x: number; y: number } | null>(null);
 
   const handleHoverEnter = (deckId: DeckId) => {
     hoverEventsRef.current.push({
@@ -206,6 +213,7 @@ export default function IGTPage() {
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVis);
       if (progressTimer.current) window.clearTimeout(progressTimer.current);
+      if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current);
     };
   }, []);
 
@@ -245,36 +253,27 @@ export default function IGTPage() {
     }
   };
 
-  const collect = () => {
-    if (trials.length >= IGT_TOTAL_TRIALS) {
-      saveAndCelebrate(trials, balance);
-      return;
+  const startNextRound = () => {
+    if (feedbackTimer.current) {
+      window.clearTimeout(feedbackTimer.current);
+      feedbackTimer.current = null;
     }
     setPhase("choosing");
     setChosenDeck(null);
     setMarkedDeck(null);
     selectionSwitchesRef.current = 0;
-    trialStartTime.current = Date.now();
+    deckTapRef.current = null;
     hoverEventsRef.current = [];
+    trialStartTime.current = Date.now();
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (phase !== "feedback") return;
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        collect();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, trials.length]);
-
-  const handleMarkDeck = (deckId: DeckId) => {
+  const handleMarkDeck = (deckId: DeckId, event?: React.MouseEvent<HTMLButtonElement>) => {
     if (phase !== "choosing" || trials.length >= IGT_TOTAL_TRIALS) return;
     if (markedDeck !== null && markedDeck !== deckId) {
       selectionSwitchesRef.current += 1;
+    }
+    if (event) {
+      deckTapRef.current = { x: event.clientX, y: event.clientY };
     }
     setMarkedDeck(deckId);
   };
@@ -303,6 +302,9 @@ export default function IGTPage() {
         : "mouse");
 
     const selectionSwitches = selectionSwitchesRef.current;
+    const tap = deckTapRef.current;
+    const clickX = typeof event?.clientX === "number" ? Math.round(event.clientX) : null;
+    const clickY = typeof event?.clientY === "number" ? Math.round(event.clientY) : null;
     const trialNum = trials.length + 1;
     const { loss, newPools } = drawLoss(deckId, pools);
     const gain = IGT_DECKS[deckId].gain;
@@ -323,6 +325,10 @@ export default function IGTPage() {
       selection_switches: selectionSwitches,
       advantageous: isAdvantageous(deckId),
       input_type: inputType,
+      deck_tap_x: tap ? Math.round(tap.x) : null,
+      deck_tap_y: tap ? Math.round(tap.y) : null,
+      click_x: clickX,
+      click_y: clickY,
     };
 
     const newTrials = [...trials, trial];
@@ -346,12 +352,34 @@ export default function IGTPage() {
         }
       }, 1200);
     }
+
+    if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = window.setTimeout(() => {
+      feedbackTimer.current = null;
+      if (newTrials.length >= IGT_TOTAL_TRIALS) {
+        saveAndCelebrate(newTrials, newBalance);
+      } else {
+        startNextRound();
+      }
+    }, FEEDBACK_PAUSE_MS);
   };
 
   if (phase === "instructions") {
     return (
       <StudyLayout currentStep="igt" toolName="Iowa Gambling Task" substepCurrent={1} substepTotal={2} substepLabel="Instruções" narrow>
-        <div className="study-card" style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+        <div
+          className="study-card"
+          onContextMenu={(e) => e.preventDefault()}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "1.1rem",
+            userSelect: "none",
+            WebkitUserSelect: "none",
+            WebkitTouchCallout: "none",
+            touchAction: "pan-x pan-y",
+          }}
+        >
           <div>
             <span className="stage-pill">Bechara et al. (1994)</span>
             <h1 style={{ fontSize: "1.4rem", fontWeight: 700, margin: "0.6rem 0 0.25rem" }}>
@@ -382,8 +410,8 @@ export default function IGTPage() {
               <strong>2. Veja o ganho e a taxa:</strong> toda carta entrega um ganho fictício e algumas cobram taxa para o banco.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>3. Colete para seguir:</strong> você começa com <strong>{fmt(IGT_INITIAL_BALANCE)}</strong> e fará{" "}
-              <strong>{IGT_TOTAL_TRIALS} escolhas</strong> em 5 blocos de 20 cartas.
+              <strong>3. Confirme e siga:</strong> toque no baralho e depois em <strong>Coletar e continuar</strong>. O resultado aparece por um instante e a próxima rodada começa sozinha. Você começa com{" "}
+              <strong>{fmt(IGT_INITIAL_BALANCE)}</strong> e fará <strong>{IGT_TOTAL_TRIALS} escolhas</strong> em 5 blocos de 20 cartas.
             </p>
           </div>
 
@@ -603,7 +631,18 @@ export default function IGTPage() {
       lockTheme
       lockThemeReason="Tema fixado durante o jogo de cartas"
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+      <div
+        onContextMenu={(e) => e.preventDefault()}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "0.7rem",
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+          touchAction: "pan-x pan-y",
+        }}
+      >
         <div className="igt-metrics-compact">
           <div className="igt-metric-box">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
@@ -693,7 +732,7 @@ export default function IGTPage() {
                 >
                   <button
                     type="button"
-                    onClick={() => handleMarkDeck(deckId)}
+                    onClick={(e) => handleMarkDeck(deckId, e)}
                     onMouseEnter={() => {
                       if (!disabled) handleHoverEnter(deckId);
                     }}
@@ -708,6 +747,10 @@ export default function IGTPage() {
                       border: "none",
                       padding: 0,
                       cursor: disabled ? "default" : "pointer",
+                      touchAction: "manipulation",
+                      userSelect: "none",
+                      WebkitUserSelect: "none",
+                      WebkitTapHighlightColor: "transparent",
                     }}
                   >
                     <div
@@ -804,9 +847,9 @@ export default function IGTPage() {
                 </span>
               </div>
 
-              <button type="button" onClick={collect} className="btn-primary is-ready igt-collect-btn">
-                {trials.length >= IGT_TOTAL_TRIALS ? "Finalizar jogo" : "Coletar e continuar"}
-              </button>
+              <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-muted)", fontWeight: 600 }}>
+                {trials.length >= IGT_TOTAL_TRIALS ? "Registrando suas escolhas…" : "Próxima rodada em instantes…"}
+              </p>
             </>
           ) : phase === "choosing" && markedDeck ? (
             <button
