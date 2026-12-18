@@ -440,9 +440,9 @@ export default function PresentationPage() {
             <h2 className="trio-title">Termo de consentimento</h2>
             <p className="trio-text">
               Leia com calma antes de decidir e{" "}
-              <button type="button" className="inline-link" onClick={handleStart}>
+              <a className="inline-link" href="/TCLE_versao_limpa_assinado.pdf" download="TCLE_versao_limpa_assinado.pdf" target="_blank" rel="noopener">
                 baixe o PDF
-              </button>{" "}
+              </a>{" "}
               para guardar.
             </p>
           </div>

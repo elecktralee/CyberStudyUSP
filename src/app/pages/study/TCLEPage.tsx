@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { StudyLayout } from "../../components/StudyLayout";
 import { BotaoBaixarPDF, Contatos, Lista, Secao, TEXTO_CEP_DUVIDAS } from "../../components/TermoBody";
 import { PESQUISADORA, STATUS_CEP_CURTO, TEMPO_ESTIMADO, TITULO_PESQUISA } from "../../config/study";
 import { studyApi } from "../../utils/api";
-import { markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
+import { isStepComplete, markStepComplete, requireParticipant, STORAGE_KEYS, storage } from "../../utils/storage";
 
 type Faixa = "adulto" | "menor" | null;
 
@@ -28,21 +28,37 @@ export default function TCLEPage() {
   const [etapa, setEtapa] = useState<"idade" | "termo">(() =>
     storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) ? "termo" : "idade"
   );
-  const [faixa, setFaixa] = useState<Faixa>(null);
-  const [letras, setLetras] = useState("");
-  const [dia, setDia] = useState("");
-  const [mes, setMes] = useState("");
+  const codigoSalvo = storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) || "";
+  const rascunhoGate = (() => {
+    try {
+      const raw = sessionStorage.getItem("cs_tcle_gate_draft");
+      return raw ? (JSON.parse(raw) as { faixa?: Faixa; letras?: string; dia?: string; mes?: string }) : {};
+    } catch {
+      return {};
+    }
+  })();
+  const [faixa, setFaixa] = useState<Faixa>(() => (codigoSalvo ? "adulto" : rascunhoGate.faixa ?? null));
+  const [letras, setLetras] = useState(() => (/^[A-Za-z]{3}\d{4}/.test(codigoSalvo) ? codigoSalvo.slice(0, 3) : rascunhoGate.letras ?? ""));
+  const [dia, setDia] = useState(() => (/^[A-Za-z]{3}\d{4}/.test(codigoSalvo) ? codigoSalvo.slice(3, 5) : rascunhoGate.dia ?? ""));
+  const [mes, setMes] = useState(() => (/^[A-Za-z]{3}\d{4}/.test(codigoSalvo) ? codigoSalvo.slice(5, 7) : rascunhoGate.mes ?? ""));
   const [codigoConfirmado, setCodigoConfirmado] = useState<string>(
     () => storage.get<string>(STORAGE_KEYS.PERSONAL_CODE) || ""
   );
   const [codigoCopiadoMsg, setCodigoCopiadoMsg] = useState("");
   const [gateError, setGateError] = useState("");
-  const [aceitouTermo, setAceitouTermo] = useState(false);
+  const [aceitouTermo, setAceitouTermo] = useState(() => isStepComplete("tcle"));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [tocOpen, setTocOpen] = useState(
     () => typeof window === "undefined" || window.matchMedia("(min-width: 901px)").matches
   );
+
+  useEffect(() => {
+    if (codigoConfirmado) return;
+    try {
+      sessionStorage.setItem("cs_tcle_gate_draft", JSON.stringify({ faixa, letras, dia, mes }));
+    } catch {}
+  }, [faixa, letras, dia, mes, codigoConfirmado]);
 
   const diaNum = Number(dia);
   const mesNum = Number(mes);

@@ -61,7 +61,12 @@ export function PaginatedScaleShell({
   // Vindo do índice de outra escala, abre direto na página escolhida
   const [pageIdx, setPageIdx] = useState(() => {
     const p = Number((location.state as { page?: number } | null)?.page);
-    return Number.isInteger(p) && p >= 0 && p < pages.length ? p : 0;
+    if (Number.isInteger(p) && p >= 0 && p < pages.length) return p;
+    const firstOpen = pages.findIndex(([s, e]) => {
+      for (let i = s; i < e; i += 1) if (!(`item_${i + 1}` in responses)) return true;
+      return false;
+    });
+    return firstOpen >= 0 ? firstOpen : 0;
   });
   const [showErrors, setShowErrors] = useState(false);
   const [reverseNextItem, setReverseNextItem] = useState<number | null>(null);
