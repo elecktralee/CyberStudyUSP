@@ -1,4 +1,5 @@
-import { createBrowserRouter } from "react-router";
+import { createElement } from "react";
+import { createBrowserRouter, Navigate } from "react-router";
 
 import PresentationPage from "./pages/study/PresentationPage";
 import ParticipantLoginPage from "./pages/study/ParticipantLoginPage";
@@ -20,4 +21,6 @@ export const router = createBrowserRouter([
   { path: "/gse", Component: GSEPage },
   { path: "/igt", Component: IGTPage },
   { path: "/conclusao", Component: CompletionPage },
+  { path: "/retomar", element: createElement(Navigate, { to: "/login", replace: true }) },
+  { path: "*", element: createElement(Navigate, { to: "/", replace: true }) },
 ]);

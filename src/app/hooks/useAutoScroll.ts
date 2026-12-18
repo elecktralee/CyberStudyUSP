@@ -11,7 +11,15 @@ interface UseAutoScrollResult {
 }
 
 export function useAutoScroll(initialEnabled = true): UseAutoScrollResult {
-  const [autoScroll, setAutoScroll] = useState(initialEnabled);
+  // A escolha da pessoa vale para todas as etapas e permanece ao recarregar.
+  const [autoScroll, setAutoScroll] = useState(() => {
+    try {
+      const salvo = localStorage.getItem("cs_auto_scroll");
+      return salvo === null ? initialEnabled : salvo === "1";
+    } catch {
+      return initialEnabled;
+    }
+  });
   const [pausedByManualScroll, setPausedByManualScroll] = useState(false);
   const [activityHint, setActivityHint] = useState<string | null>(null);
   const programScrollUntilRef = useRef(0);
@@ -46,6 +54,11 @@ export function useAutoScroll(initialEnabled = true): UseAutoScrollResult {
     const next = !autoScroll;
     setAutoScroll(next);
     setPausedByManualScroll(false);
+    try {
+      localStorage.setItem("cs_auto_scroll", next ? "1" : "0");
+    } catch {
+      /* sem armazenamento: vale só nesta tela */
+    }
     showHint(next ? "Rolagem automática ligada" : "Rolagem automática desligada");
   }, [autoScroll, showHint]);
 

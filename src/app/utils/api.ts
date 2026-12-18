@@ -124,15 +124,17 @@ export const studyApi = {
   // Envio final ao fechar/esconder a aba (keepalive preserva o header de Authorization, diferente de sendBeacon).
   flushIGTProgress: (id: string, trials: any[], pools?: unknown, balance?: number) => {
     try {
+      const body = JSON.stringify({ trials, pools, balance });
       fetch(`${BASE}/study/igt-progress/${id}`, {
         method: "POST",
-        keepalive: true,
+        // O navegador recusa keepalive acima de 64 KB; nesse caso envia como requisição comum.
+        keepalive: new TextEncoder().encode(body).length < 60000,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${publicAnonKey}`,
         },
-        body: JSON.stringify({ trials, pools, balance }),
-      });
+        body,
+      }).catch(() => {});
     } catch {
       /* ignore */
     }

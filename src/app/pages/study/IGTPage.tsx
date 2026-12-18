@@ -443,7 +443,7 @@ export default function IGTPage() {
         if (latest.length > 0 && latest.length < IGT_TOTAL_TRIALS) {
           studyApi.saveIGTProgress(pid, latest, latestPoolsRef.current, latestBalanceRef.current).catch(() => {});
         }
-      }, 1200);
+      }, newTrials.length % 10 === 0 ? 0 : 1200); // a cada 10 jogadas salva na hora, mesmo sem pausa
     }
 
   };
@@ -910,6 +910,9 @@ export default function IGTPage() {
                         </div>
 
                         <div className="card-face card-face-front">
+                          {/* O resultado só existe na carta escolhida */}
+                          {lastTrial && lastTrial.deck_chosen === deckId && (
+                            <>
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.66rem", fontWeight: 700, color: "#64748b" }}>
                             <span>B{posIdx + 1}</span>
                             <span>#{lastTrial?.trial_number}</span>
@@ -947,6 +950,8 @@ export default function IGTPage() {
                           >
                             {lastTrial ? fmt(lastTrial.net_gain) : ""}
                           </div>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

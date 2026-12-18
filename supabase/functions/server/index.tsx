@@ -72,9 +72,21 @@ function safeEqual(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 }
-async function issueToken(): Promise<string> {
+// Conta convidada (grupo de pesquisa): existe só enquanto os segredos GUEST_USERNAME e
+// GUEST_PASSWORD estiverem cadastrados. Apagar ou trocar a senha derruba o acesso na hora.
+const GUEST_USERNAME = Deno.env.get("GUEST_USERNAME") || "";
+const GUEST_PASSWORD = Deno.env.get("GUEST_PASSWORD") || "";
+
+async function issueToken(role: "admin" | "guest" = "admin"): Promise<string> {
   const exp = String(Date.now() + TOKEN_TTL_MS);
+  if (role === "guest") return `${exp}.${await hmac(`guest|${GUEST_PASSWORD}|${exp}`)}.g`;
   return `${exp}.${await hmac(exp)}`;
+}
+async function validGuestToken(token: string | undefined): Promise<boolean> {
+  if (!token || !GUEST_USERNAME || !GUEST_PASSWORD) return false;
+  const [exp, sig, role] = token.split(".");
+  if (role !== "g" || !exp || !sig || Number(exp) < Date.now()) return false;
+  return safeEqual(sig, await hmac(`guest|${GUEST_PASSWORD}|${exp}`));
 }
 async function validToken(token: string | undefined): Promise<boolean> {
   if (!token || !ADMIN_USERNAME || !ADMIN_PASSWORD) return false;
@@ -177,7 +189,15 @@ function validateScaleResponses(
 
 app.use("/make-server-ba772e44/admin/*", async (c, next) => {
   if (c.req.method === "OPTIONS" || c.req.path === "/make-server-ba772e44/admin/login") return next();
-  if (!(await validToken(c.req.header("x-admin-token")))) {
+  const token = c.req.header("x-admin-token");
+  if (await validGuestToken(token)) {
+    // Convidado apenas consulta: não apaga, não busca código e não vê contatos.
+    if (c.req.method !== "GET" || c.req.path.endsWith("/admin/contacts") || c.req.path.endsWith("/admin/condicoes-saude")) {
+      return c.json({ success: false, error: "Este acesso é somente de consulta." }, 403);
+    }
+    return next();
+  }
+  if (!(await validToken(token))) {
     return c.json({ success: false, error: "Sessão de administrador inválida ou expirada. Faça login de novo." }, 401);
   }
   return next();
@@ -325,20 +345,13 @@ app.post("/make-server-ba772e44/study/code/:id", async (c) => {
       return c.json({ success: false, error: "Este participante já tem um código pessoal definido." }, 409);
     }
 
-    const participants = (await kv.getByPrefix("participant:")) as any[];
-    const usedHashes = new Set(
-      participants
-        .filter(other => other.participant_id !== id && other.personal_code_hash)
-        .map(other => String(other.personal_code_hash))
-    );
-
+    // Cada código tem sua própria chave (code:<hash>): busca direta, sem varrer a tabela.
     let fullCode = "";
     let hash = "";
     for (let attempt = 0; attempt < 50; attempt++) {
       const suffix = randomTwoDigits();
-      const candidateRaw = `${base}${suffix}`;
-      const candidateHash = await sha256Hex(candidateRaw);
-      if (!usedHashes.has(candidateHash)) {
+      const candidateHash = await sha256Hex(`${base}${suffix}`);
+      if (await kv.insertNew(`code:${candidateHash}`, id)) {
         fullCode = `${base}-${suffix}`;
         hash = candidateHash;
         break;
@@ -347,6 +360,7 @@ app.post("/make-server-ba772e44/study/code/:id", async (c) => {
     if (!fullCode) {
       return c.json({ success: false, error: "Não foi possível gerar um código exclusivo agora. Tente novamente." }, 503);
     }
+    if (p.personal_code_hash) await kv.del(`code:${p.personal_code_hash}`);
 
     const codeSetAt = p.personal_code_set_at || new Date().toISOString();
     await kv.set(`participant:${id}`, {
@@ -383,17 +397,12 @@ app.post("/make-server-ba772e44/study/resume", async (c) => {
       return c.json({ success: false, error: "Formato inválido. Informe o código completo com os 2 números finais (ex.: MAR0703-48)." }, 400);
     }
     const hash = await sha256Hex(code);
-    const participants = (await kv.getByPrefix("participant:")) as any[];
-    const matches = participants.filter(p => p.personal_code_hash === hash);
-
-    if (matches.length === 0) {
+    const ownerId = await kv.get(`code:${hash}`);
+    const p = ownerId ? await kv.get(`participant:${ownerId}`) : null;
+    if (!p || p.personal_code_hash !== hash) {
       return c.json({ success: false, error: "Código não encontrado. Confira as letras, a data e os 2 números finais." }, 404);
     }
-    if (matches.length > 1) {
-      return c.json({ success: false, error: "Conflito ao localizar código. Entre em contato pelo e-mail da pesquisa." }, 409);
-    }
 
-    const p = matches[0];
     const id = p.participant_id;
     const gad7Rec = await kv.get(`gad7:${id}`);
     const steps = {
@@ -419,6 +428,12 @@ app.post("/make-server-ba772e44/study/resume", async (c) => {
   }
 });
 
+// As 100 jogadas são lidas pelas próprias chaves, sem busca por prefixo.
+async function readTrials(id: string): Promise<any[]> {
+  const keys = Array.from({ length: 100 }, (_, i) => `igt_trial:${id}:${String(i + 1).padStart(3, "0")}`);
+  return (await kv.mget(keys)) as any[];
+}
+
 // Estado salvo da sessao atual por participantId (para restauracao ao voltar ou apos timeout)
 app.get("/make-server-ba772e44/study/state/:id", async (c) => {
   try {
@@ -439,7 +454,7 @@ app.get("/make-server-ba772e44/study/state/:id", async (c) => {
     let igtPools: any = null;
     let igtBalance: number | null = null;
     if (igtSumRec) {
-      igtTrials = ((await kv.getByPrefix(`igt_trial:${id}:`)) as any[]).sort(
+      igtTrials = (await readTrials(id)).sort(
         (a, b) => Number(a?.trial_number || 0) - Number(b?.trial_number || 0)
       );
     } else {
@@ -450,7 +465,7 @@ app.get("/make-server-ba772e44/study/state/:id", async (c) => {
         igtBalance = typeof prog.balance === "number" ? prog.balance : null;
       } else {
         // Sessões gravadas antes do snapshot: reconstrói a partir das tentativas parciais
-        igtTrials = ((await kv.getByPrefix(`igt_trial:${id}:`)) as any[]).sort(
+        igtTrials = (await readTrials(id)).sort(
           (a, b) => Number(a?.trial_number || 0) - Number(b?.trial_number || 0)
         );
       }
@@ -495,6 +510,8 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
     const id = c.req.param("id");
     const check = await requireValidParticipant(c, id, true);
     if (check.error) return check.error;
+    // Depois de concluído, as respostas ficam travadas.
+    if (check.participant.status === "completed") return c.json({ success: true, ignored: "already_completed" }, 200);
 
     const data = await c.req.json();
     const ageNum = Number(data.age);
@@ -517,12 +534,27 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
       psychiatric_diagnosis: data.psychiatricDiagnosis,
       medications: data.medications,
       health_search_frequency: data.healthSearchFrequency,
+      health_sources: typeof data.healthSources === "string" ? data.healthSources.slice(0, 500) : "",
       healthcare_access: data.healthcareAccess,
       state_uf: data.stateUF || null,
       fora_faixa_alvo: ageNum > 25,
       created_at: new Date().toISOString(),
     };
     await kv.set(`socio:${id}`, record);
+    const condicaoTexto =
+      data.chronicCondition === "Sim" && typeof data.chronicConditionText === "string"
+        ? data.chronicConditionText.trim().slice(0, 300)
+        : "";
+    await safeDualWrite("condicoes-saude", (db) =>
+      condicaoTexto
+        ? db.from("condicoes_saude").upsert(
+            { participant_id: id, condicao_texto: condicaoTexto, updated_at: new Date().toISOString() },
+            { onConflict: "participant_id" }
+          )
+        : data.chronicCondition === "Sim"
+          ? Promise.resolve({ error: null })
+          : db.from("condicoes_saude").delete().eq("participant_id", id)
+    );
     await touchStage(id, check.participant, "sociodemographic");
     await safeDualWrite("sociodemographic", (db) =>
       db.from("participantes").update({
@@ -539,6 +571,7 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
         psychiatric_diagnosis: data.psychiatricDiagnosis ?? null,
         medications: data.medications ?? null,
         health_search_frequency: data.healthSearchFrequency ?? null,
+        health_sources: typeof data.healthSources === "string" ? data.healthSources.slice(0, 500) : null,
         healthcare_access: data.healthcareAccess ?? null,
         state_uf: data.stateUF || null,
         fora_faixa_alvo: ageNum > 25,
@@ -558,6 +591,8 @@ app.post("/make-server-ba772e44/study/css33/:id", async (c) => {
     const id = c.req.param("id");
     const check = await requireValidParticipant(c, id, true);
     if (check.error) return check.error;
+    // Depois de concluído, as respostas ficam travadas.
+    if (check.participant.status === "completed") return c.json({ success: true, ignored: "already_completed" }, 200);
 
     const data = await c.req.json();
     const validated = validateScaleResponses(data?.responses, 33, 0, 4);
@@ -611,6 +646,8 @@ app.post("/make-server-ba772e44/study/gad7/:id", async (c) => {
     const id = c.req.param("id");
     const check = await requireValidParticipant(c, id, true);
     if (check.error) return check.error;
+    // Depois de concluído, as respostas ficam travadas.
+    if (check.participant.status === "completed") return c.json({ success: true, ignored: "already_completed" }, 200);
 
     const data = await c.req.json();
     const validated = validateScaleResponses(data?.responses, 7, 0, 3);
@@ -643,6 +680,8 @@ app.post("/make-server-ba772e44/study/gse/:id", async (c) => {
     const id = c.req.param("id");
     const check = await requireValidParticipant(c, id, true);
     if (check.error) return check.error;
+    // Depois de concluído, as respostas ficam travadas.
+    if (check.participant.status === "completed") return c.json({ success: true, ignored: "already_completed" }, 200);
 
     const data = await c.req.json();
     const validated = validateScaleResponses(data?.responses, 10, 1, 4);
@@ -674,6 +713,8 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
     const id = c.req.param("id");
     const check = await requireValidParticipant(c, id, true);
     if (check.error) return check.error;
+    // Depois de concluído, as respostas ficam travadas.
+    if (check.participant.status === "completed") return c.json({ success: true, ignored: "already_completed" }, 200);
     const p = check.participant;
 
     const data = await c.req.json();
@@ -683,6 +724,11 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
     }
     const validDeck = (d: unknown) => d === "A" || d === "B" || d === "C" || d === "D";
     if (!trials.every(t => validDeck(t?.deck_chosen) && Number.isInteger(Number(t?.trial_number)))) {
+      return c.json({ success: false, error: "Dados do IGT inválidos." }, 400);
+    }
+
+    const numeros = new Set(trials.map(t => Number(t.trial_number)));
+    if (numeros.size !== 100 || ![...numeros].every(n => n >= 1 && n <= 100)) {
       return c.json({ success: false, error: "Dados do IGT inválidos." }, 400);
     }
 
@@ -717,8 +763,6 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
       created_at: new Date().toISOString(),
     };
 
-    await kv.set(`igt_sum:${id}`, summary);
-
     const now = new Date().toISOString();
     const keys: string[] = [];
     const values: any[] = [];
@@ -751,6 +795,8 @@ app.post("/make-server-ba772e44/study/igt/:id", async (c) => {
       });
     }
     await kv.mset(keys, values);
+    // O resumo só é gravado depois que as 100 jogadas foram salvas.
+    await kv.set(`igt_sum:${id}`, summary);
     await safeDualWrite("igt", (db) =>
       db.from("jogadas_igt").upsert(
         values.map((v) => ({
@@ -902,6 +948,14 @@ app.post("/make-server-ba772e44/study/complete/:id", async (c) => {
     const check = await requireValidParticipant(c, id, true);
     if (check.error) return check.error;
     const p = check.participant;
+    if (p.status === "completed") {
+      const g = await kv.get(`gad7:${id}`);
+      return c.json({ success: true, durationMinutes: p.duration_minutes, needsSupport: g ? Number(g.total_score ?? 0) >= 10 : false });
+    }
+    const etapas = await Promise.all(["socio", "css33", "gad7", "gse", "igt_sum"].map((k) => kv.get(`${k}:${id}`)));
+    if (etapas.some((e) => !e)) {
+      return c.json({ success: false, error: "Ainda faltam etapas para concluir o estudo." }, 400);
+    }
 
     const now = new Date().toISOString();
     const duration = (new Date(now).getTime() - new Date(p.session_start).getTime()) / 60000;
@@ -978,6 +1032,9 @@ app.post("/make-server-ba772e44/admin/login", async (c) => {
     }
 
     const { username, password } = await c.req.json();
+    if (GUEST_USERNAME && GUEST_PASSWORD && safeEqual(String(username || ""), GUEST_USERNAME) && safeEqual(String(password || ""), GUEST_PASSWORD)) {
+      return c.json({ success: true, token: await issueToken("guest") });
+    }
     if (!ADMIN_USERNAME || !ADMIN_PASSWORD || !safeEqual(String(username || ""), ADMIN_USERNAME) || !safeEqual(String(password || ""), ADMIN_PASSWORD)) {
       return c.json({ success: false, error: "Usuário ou senha incorretos." }, 401);
     }
@@ -1014,6 +1071,31 @@ app.get("/make-server-ba772e44/admin/contacts", async (c) => {
     return c.json(rows);
   } catch (e) {
     console.log("Error GET /admin/contacts:", e);
+    return c.json({ success: false, error: "Erro interno no servidor." }, 500);
+  }
+});
+
+app.get("/make-server-ba772e44/admin/condicoes-saude", async (c) => {
+  try {
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL") || "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
+    );
+    const PAGE = 1000;
+    const rows: any[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("condicoes_saude")
+        .select("participant_id, condicao_texto, updated_at")
+        .order("updated_at", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      rows.push(...(data ?? []));
+      if (!data || data.length < PAGE) break;
+    }
+    return c.json(rows);
+  } catch (e) {
+    console.log("Error GET /admin/condicoes-saude:", e);
     return c.json({ success: false, error: "Erro interno no servidor." }, 500);
   }
 });
@@ -1175,6 +1257,9 @@ app.delete("/make-server-ba772e44/admin/participants/:id", async (c) => {
       return c.json({ success: false, error: "Identificador inválido." }, 400);
     }
 
+    const removed = await kv.get(`participant:${id}`);
+    if (removed?.personal_code_hash) await kv.del(`code:${removed.personal_code_hash}`);
+
     await Promise.all([
       kv.del(`participant:${id}`),
       kv.del(`socio:${id}`),
@@ -1198,6 +1283,11 @@ app.delete("/make-server-ba772e44/admin/participants/:id", async (c) => {
     if (delErr) {
       console.log("Error deleting igt_trials for participant:", id, delErr);
       return c.json({ success: false, error: "Erro ao apagar tentativas do IGT." }, 500);
+    }
+
+    {
+      const { error: condErr } = await supabase.from("condicoes_saude").delete().eq("participant_id", id);
+      if (condErr) console.log("Error deleting condicoes_saude for participant:", id, condErr.message);
     }
 
     // Apaga também nas tabelas relacionais (a tabela participantes por último).

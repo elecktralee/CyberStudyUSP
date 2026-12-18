@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { BrainCanvas } from "../../components/BrainCanvas";
 import { PESQUISADORA, STATUS_CEP, STATUS_CEP_CURTO, TEMPO_ESTIMADO } from "../../config/study";
@@ -124,6 +125,14 @@ export default function PresentationPage() {
 
   useEffect(() => {
     captureTrafficSourceFromUrl();
+  }, []);
+
+  useEffect(() => {
+    const fechar = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExistingSessionPrompt(null);
+    };
+    window.addEventListener("keydown", fechar);
+    return () => window.removeEventListener("keydown", fechar);
   }, []);
 
   const startBrandNewSession = async () => {
@@ -279,7 +288,8 @@ export default function PresentationPage() {
               </a>
             </div>
 
-            {existingSessionPrompt && (
+            {/* Portal: o aviso fica acima de qualquer cartão da página */}
+            {existingSessionPrompt && createPortal(
               <div
                 style={{
                   position: "fixed",
@@ -297,7 +307,7 @@ export default function PresentationPage() {
                 <div
                   role="dialog"
                   aria-modal="true"
-                  aria-label="Participação em andamento neste aparelho"
+                  aria-label="Participação anterior neste aparelho"
                   onClick={(e) => e.stopPropagation()}
                   style={{
                     width: "100%",
@@ -315,7 +325,7 @@ export default function PresentationPage() {
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" }}>
                     <div style={{ fontWeight: 700, fontSize: "0.98rem", lineHeight: 1.35 }}>
-                      Participação anterior em andamento neste aparelho
+                      {existingSessionPrompt.nextRoute === "/conclusao" ? "Participação já concluída neste aparelho" : "Participação anterior em andamento neste aparelho"}
                       {existingSessionPrompt.code ? ` (${existingSessionPrompt.code})` : ""}
                     </div>
                     <button
@@ -346,7 +356,7 @@ export default function PresentationPage() {
                       className="btn-primary is-ready"
                       style={{ fontSize: "0.84rem", padding: "0.65rem 1.05rem" }}
                     >
-                      {existingSessionPrompt.code ? `Sou ${existingSessionPrompt.code} · Continuar` : "Sou a mesma pessoa · Continuar"}
+                      {existingSessionPrompt.code ? `Sou ${existingSessionPrompt.code} · ${existingSessionPrompt.nextRoute === "/conclusao" ? "Ver conclusão" : "Continuar"}` : "Sou a mesma pessoa · Continuar"}
                     </button>
                     <button
                       type="button"
@@ -367,7 +377,8 @@ export default function PresentationPage() {
                     </button>
                   </div>
                 </div>
-              </div>
+              </div>,
+              document.body
             )}
           </div>
 

@@ -71,7 +71,10 @@ export function DataTable({
         const v = row[c.key];
         if (v === null || v === undefined) return "";
         if (typeof v === "object") return `"${JSON.stringify(v).replace(/"/g, '""')}"`;
-        return `"${String(v).replace(/"/g, '""')}"`;
+        let s = String(v);
+        // Impede que texto digitado vire fórmula no Excel (números não mudam).
+        if (typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !Number.isFinite(Number(s.replace(",", ".")))) s = "'" + s;
+        return `"${s.replace(/"/g, '""')}"`;
       }).join(",")
     );
     const csv = [header, ...rows].join("\n");

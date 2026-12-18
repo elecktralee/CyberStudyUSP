@@ -94,3 +94,13 @@ export const getByPrefix = async (prefix: string): Promise<any[]> => {
   }
   return out;
 };
+// Grava só se a chave ainda não existir; devolve false quando já está em uso.
+export const insertNew = async (key: string, value: any): Promise<boolean> => {
+  const supabase = client()
+  const { error } = await supabase.from("kv_store_ba772e44").insert({ key, value });
+  if (error) {
+    if (error.code === "23505") return false;
+    throw new Error(error.message);
+  }
+  return true;
+};

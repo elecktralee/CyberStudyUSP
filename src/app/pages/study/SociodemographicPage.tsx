@@ -26,9 +26,11 @@ interface FormData {
   monthlyIncome: string;
   internetHours: string;
   chronicCondition: string;
+  chronicConditionText: string;
   psychiatricDiagnosis: string;
   medications: string;
   healthSearchFrequency: string;
+  healthSources: string;
   healthcareAccess: string;
   stateUF: string;
 }
@@ -44,14 +46,16 @@ const INITIAL_FORM: FormData = {
   monthlyIncome: "",
   internetHours: "",
   chronicCondition: "",
+  chronicConditionText: "",
   psychiatricDiagnosis: "",
   medications: "",
   healthSearchFrequency: "",
+  healthSources: "",
   healthcareAccess: "",
   stateUF: "",
 };
 
-type QuestionType = "number" | "text" | "options" | "select";
+type QuestionType = "number" | "text" | "options" | "select" | "multi";
 
 interface QuestionOption {
   value: string;
@@ -63,6 +67,8 @@ interface QuestionDef {
   key: keyof FormData;
   part: 0 | 1 | 2;
   label: string;
+  hint?: string;
+  showIf?: (f: FormData) => boolean;
   required: boolean;
   type: QuestionType;
   placeholder?: string;
@@ -212,6 +218,16 @@ const QUESTIONS: QuestionDef[] = [
     ],
   },
   {
+    key: "chronicConditionText",
+    part: 1,
+    label: "Qual condição? (opcional)",
+    hint: "Se quiser, escreva só o nome da condição. Pode deixar em branco.",
+    required: false,
+    type: "text",
+    placeholder: "Ex.: diabetes, asma, hipertensão",
+    showIf: (f) => f.chronicCondition === "Sim",
+  },
+  {
     key: "psychiatricDiagnosis",
     part: 1,
     label: "Você já recebeu diagnóstico de transtorno de ansiedade?",
@@ -253,6 +269,7 @@ const QUESTIONS: QuestionDef[] = [
     key: "internetHours",
     part: 2,
     label: "Quantas horas por dia, em média, você usa a internet?",
+    hint: "Considere redes sociais, navegação em sites, aplicativos de mensagens e sites de inteligência artificial.",
     required: true,
     type: "options",
     options: [
@@ -274,6 +291,23 @@ const QUESTIONS: QuestionDef[] = [
       { value: "Às vezes", label: "Às vezes (algumas vezes por mês)" },
       { value: "Frequentemente", label: "Frequentemente (várias vezes por semana)" },
       { value: "Sempre", label: "Sempre (praticamente todo dia)" },
+    ],
+  },
+  {
+    key: "healthSources",
+    part: 2,
+    label: "Quando você busca informações de saúde na internet, onde costuma procurar?",
+    hint: "Marque quantas quiser.",
+    required: true,
+    type: "multi",
+    options: [
+      { value: "Redes sociais", label: "Redes sociais (Instagram, TikTok…)" },
+      { value: "Inteligência artificial", label: "Inteligência artificial (ChatGPT, Claude, Gemini…)" },
+      { value: "Sites de busca", label: "Sites de busca (Google…)" },
+      { value: "Influenciadores não profissionais", label: "Influenciadores que não são profissionais de saúde" },
+      { value: "Profissionais de saúde", label: "Páginas e canais de profissionais de saúde (médicos, psicólogos, enfermeiros…)" },
+      { value: "Instituições de saúde e ciência", label: "Sites de instituições de saúde, hospitais, universidades ou sociedades científicas" },
+      { value: "Outro", label: "Outro" },
     ],
   },
 ];
@@ -311,7 +345,7 @@ export default function SociodemographicPage() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [part]);
 
-  const partQuestions = useMemo(() => QUESTIONS.filter((q) => q.part === part), [part]);
+  const partQuestions = useMemo(() => QUESTIONS.filter((q) => q.part === part && (!q.showIf || q.showIf(form))), [part, form]);
   const requiredAll = useMemo(() => QUESTIONS.filter((q) => q.required), []);
 
   const missingRequiredCount = requiredAll.filter((q) => !form[q.key]).length;
@@ -364,6 +398,14 @@ export default function SociodemographicPage() {
     setReverseNextKey(nearestAbove ? nearestAbove.key : null);
   };
 
+  const handleToggleMulti = (q: QuestionDef, value: string) => {
+    const current = String(form[q.key] || "").split("; ").filter(Boolean);
+    const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
+    const ordered = (q.options ?? []).map((o) => o.value).filter((v) => next.includes(v));
+    setForm((prev) => ({ ...prev, [q.key]: ordered.join("; ") }));
+    setErrors((prev) => ({ ...prev, [q.key]: "" }));
+  };
+
   const handleNextPart = () => {
     const partErrs: Partial<Record<keyof FormData, string>> = {};
     partQuestions.forEach((q) => {
@@ -410,7 +452,11 @@ export default function SociodemographicPage() {
     setApiError("");
 
     const id = requireParticipant();
-    const payload = { ...form, foraFaixaAlvo: Number(form.age) > 25 };
+    const payload = {
+      ...form,
+      chronicConditionText: form.chronicCondition === "Sim" ? form.chronicConditionText.trim() : "",
+      foraFaixaAlvo: Number(form.age) > 25,
+    };
 
     try {
       await studyApi.saveSociodemographic(id, payload);
@@ -504,6 +550,10 @@ export default function SociodemographicPage() {
                 </label>
               </div>
 
+              {q.hint && (
+                <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: "0.3rem 0 0", lineHeight: 1.45 }}>{q.hint}</p>
+              )}
+
               {answered && isEditing(q.key) && (
                 <div className="q-guard-bar">
                   <span>Respondida · modo revisão ativo</span>
@@ -524,6 +574,7 @@ export default function SociodemographicPage() {
                       setErrors((prev) => ({ ...prev, [q.key]: "" }));
                     }}
                     placeholder={q.placeholder}
+                    maxLength={q.key === "chronicConditionText" ? 300 : undefined}
                     style={{
                       width: "100%",
                       maxWidth: "220px",
@@ -582,6 +633,41 @@ export default function SociodemographicPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+              )}
+
+              {q.type === "multi" && (
+                <div className="opt-grid">
+                  {q.options?.map((opt) => {
+                    const checked = String(val || "").split("; ").includes(opt.value);
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() => handleToggleMulti(q, opt.value)}
+                        className={`opt-card ${checked ? "is-selected" : ""}`}
+                      >
+                        <span
+                          style={{
+                            width: "18px",
+                            height: "18px",
+                            borderRadius: "5px",
+                            border: "2px solid currentColor",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: "0.7rem",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {checked ? "✓" : ""}
+                        </span>
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 

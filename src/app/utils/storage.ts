@@ -117,6 +117,7 @@ export function restoreSessionFromServerState(
       psychiatricDiagnosis: s.psychiatric_diagnosis ?? "",
       medications: s.medications ?? "",
       healthSearchFrequency: s.health_search_frequency ?? "",
+      healthSources: s.health_sources ?? "",
       healthcareAccess: s.healthcare_access ?? "",
       stateUF: s.state_uf ?? "",
     });

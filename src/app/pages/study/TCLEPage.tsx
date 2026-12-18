@@ -251,6 +251,9 @@ export default function TCLEPage() {
                 <div>
                   <div style={{ fontWeight: 700, fontSize: "0.96rem" }}>Crie seu código pessoal</div>
                   <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.25rem 0 0", lineHeight: 1.55 }}>
+                    <strong>Para que serve:</strong> este código é a única forma de encontrarmos seus dados se você quiser retomar a participação depois ou pedir a exclusão deles. Suas respostas não ficam ligadas ao seu nome. Guarde o código (por exemplo, tirando um print).
+                  </p>
+                  <p style={{ fontSize: "0.84rem", color: "var(--text-muted)", margin: "0.5rem 0 0", lineHeight: 1.55 }}>
                     Forme o código com as <strong>3 primeiras letras do seu primeiro nome</strong> +{" "}
                     <strong>dia (01 a 31) e mês (01 a 12) do nascimento</strong> (ex.: Maria, dia 7 de março {"->"} <strong>MAR0703</strong>). Se digitar só 1 número, o sistema completa o zero na frente automaticamente.
                   </p>
@@ -437,7 +440,7 @@ export default function TCLEPage() {
           )}
 
           <div className="pdf-bar tcle-aside-center" style={{ marginTop: "0.85rem" }}>
-            <BotaoBaixarPDF onPrint={() => window.print()} />
+            <BotaoBaixarPDF href="/TCLE_versao_limpa_assinado.pdf" />
           </div>
         </aside>
 
@@ -670,7 +673,7 @@ export default function TCLEPage() {
                 <p>Este Termo pode ser baixado em PDF pelo botão disponível na página da pesquisa, para impressão ou guarda.</p>
                 <p>Este documento foi elaborado em conformidade com as Resoluções CNS n.º 466/2012 e 510/2016.</p>
                 <div style={{ paddingTop: "0.25rem" }}>
-                  <BotaoBaixarPDF onPrint={() => window.print()} />
+                  <BotaoBaixarPDF href="/TCLE_versao_limpa_assinado.pdf" />
                 </div>
               </Secao>
             </div>
