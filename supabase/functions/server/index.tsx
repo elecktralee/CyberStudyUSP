@@ -192,7 +192,7 @@ app.use("/make-server-ba772e44/admin/*", async (c, next) => {
   const token = c.req.header("x-admin-token");
   if (await validGuestToken(token)) {
     // Convidado apenas consulta: não apaga, não busca código e não vê contatos.
-    if (c.req.method !== "GET" || c.req.path.endsWith("/admin/contacts") || c.req.path.endsWith("/admin/condicoes-saude")) {
+    if (c.req.method !== "GET" || c.req.path.endsWith("/admin/contacts") || c.req.path.endsWith("/admin/respostas-livres")) {
       return c.json({ success: false, error: "Este acesso é somente de consulta." }, 403);
     }
     return next();
@@ -526,7 +526,6 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
       race_color: data.raceColor,
       religion: data.religion,
       education: data.education,
-      occupation: data.occupation || "",
       marital_status: data.maritalStatus,
       monthly_income: data.monthlyIncome,
       internet_hours: data.internetHours,
@@ -545,16 +544,20 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
       data.chronicCondition === "Sim" && typeof data.chronicConditionText === "string"
         ? data.chronicConditionText.trim().slice(0, 300)
         : "";
-    await safeDualWrite("condicoes-saude", (db) =>
-      condicaoTexto
-        ? db.from("condicoes_saude").upsert(
-            { participant_id: id, condicao_texto: condicaoTexto, updated_at: new Date().toISOString() },
-            { onConflict: "participant_id" }
-          )
-        : data.chronicCondition === "Sim"
-          ? Promise.resolve({ error: null })
-          : db.from("condicoes_saude").delete().eq("participant_id", id)
-    );
+    const ocupacaoTexto = typeof data.occupation === "string" ? data.occupation.trim().slice(0, 200) : "";
+    const agora = new Date().toISOString();
+    const textosLivres: { participant_id: string; campo: string; texto: string; updated_at: string }[] = [];
+    if (condicaoTexto) textosLivres.push({ participant_id: id, campo: "condicao_cronica", texto: condicaoTexto, updated_at: agora });
+    if (ocupacaoTexto) textosLivres.push({ participant_id: id, campo: "ocupacao", texto: ocupacaoTexto, updated_at: agora });
+    await safeDualWrite("respostas-livres", async (db) => {
+      if (textosLivres.length) {
+        const res = await db.from("respostas_livres").upsert(textosLivres, { onConflict: "participant_id,campo" });
+        if (res.error) return res;
+      }
+      if (data.chronicCondition !== "Sim") {
+        return await db.from("respostas_livres").delete().eq("participant_id", id).eq("campo", "condicao_cronica");
+      }
+    });
     await touchStage(id, check.participant, "sociodemographic");
     await safeDualWrite("sociodemographic", (db) =>
       db.from("participantes").update({
@@ -563,7 +566,6 @@ app.post("/make-server-ba772e44/study/sociodemographic/:id", async (c) => {
         race_color: data.raceColor ?? null,
         religion: data.religion ?? null,
         education: data.education ?? null,
-        occupation: data.occupation || "",
         marital_status: data.maritalStatus ?? null,
         monthly_income: data.monthlyIncome ?? null,
         internet_hours: data.internetHours ?? null,
@@ -1075,7 +1077,7 @@ app.get("/make-server-ba772e44/admin/contacts", async (c) => {
   }
 });
 
-app.get("/make-server-ba772e44/admin/condicoes-saude", async (c) => {
+app.get("/make-server-ba772e44/admin/respostas-livres", async (c) => {
   try {
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL") || "",
@@ -1085,8 +1087,8 @@ app.get("/make-server-ba772e44/admin/condicoes-saude", async (c) => {
     const rows: any[] = [];
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await supabase
-        .from("condicoes_saude")
-        .select("participant_id, condicao_texto, updated_at")
+        .from("respostas_livres")
+        .select("participant_id, campo, texto, updated_at")
         .order("updated_at", { ascending: false })
         .range(from, from + PAGE - 1);
       if (error) throw new Error(error.message);
@@ -1095,7 +1097,7 @@ app.get("/make-server-ba772e44/admin/condicoes-saude", async (c) => {
     }
     return c.json(rows);
   } catch (e) {
-    console.log("Error GET /admin/condicoes-saude:", e);
+    console.log("Error GET /admin/respostas-livres:", e);
     return c.json({ success: false, error: "Erro interno no servidor." }, 500);
   }
 });
@@ -1286,8 +1288,8 @@ app.delete("/make-server-ba772e44/admin/participants/:id", async (c) => {
     }
 
     {
-      const { error: condErr } = await supabase.from("condicoes_saude").delete().eq("participant_id", id);
-      if (condErr) console.log("Error deleting condicoes_saude for participant:", id, condErr.message);
+      const { error: condErr } = await supabase.from("respostas_livres").delete().eq("participant_id", id);
+      if (condErr) console.log("Error deleting respostas_livres for participant:", id, condErr.message);
     }
 
     // Apaga também nas tabelas relacionais (a tabela participantes por último).
